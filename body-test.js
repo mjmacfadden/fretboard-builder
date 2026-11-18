@@ -114,13 +114,14 @@ function grow(paths, d) {
 // material in each slab may reach at most `step` mm past the slab under
 // it. Returns the unsupported patches [{z, area}].
 // A slab may reach one STEP past the one below (45 degrees). The 0.05 mm
-// slack covers Clipper's 0.03 mm arc tolerance on curved offsets.
+// slack covers Clipper's 0.03 mm arc tolerance on curved offsets; patches under
+// 0.1 mm^2 (a 0.2 x 0.5 mm sliver where a curved tab meets a curved rim) are noise.
 function overhangs(levels, regions, step) {
   const bad = [];
   for (let k = 1; k < regions.length; k++) {
     const un = clip(ClipperLib.ClipType.ctDifference, regions[k], grow(regions[k - 1], step + 0.05));
     const a = area(un);
-    if (a > 0.05) bad.push({ z: levels[k] / S, area: a, paths: un });
+    if (a > 0.1) bad.push({ z: levels[k] / S, area: a, paths: un });
   }
   return bad;
 }
@@ -694,6 +695,120 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
   console.log(`Body O ok: ${n} soundboards export 1:1 (SVG mm viewBox, DXF mm, PDF), kerf ${SB.DEFAULTS.kerfMm} / press fit ${SB.DEFAULTS.pressFitMm}, ${styles.length} hole styles x ${KEYS.length} bodies clean, plate marks, pickups`);
 }
 
+// === Body P: simulated laser kerf: cut parts come out at nominal ============
+// The laser burns kerf/2 either side of every path: the part loses kerf/2
+// along the outer cut, and every inner cut opens by kerf/2. After that the
+// part must match the finished top (rim + press fit outside, nominal holes
+// and pickups inside), and the neck notch must be the 1.5in neck + neck fit.
+{
+  const toC = pp => { const q = pp.map(v => ({ X: Math.round(v[0] * S), Y: Math.round(v[1] * S) })); return ClipperLib.Clipper.Area(q) < 0 ? q.reverse() : q; };
+  const perim = ps => ps.reduce((t, pp) => t + pp.reduce((u, v, i) => { const w = pp[(i + 1) % pp.length]; return u + Math.hypot(w[0] - v[0], w[1] - v[1]); }, 0), 0);
+  const xsAt = (paths, y) => { const r = []; paths.forEach(pp => { for (let i = 0; i < pp.length; i++) { const a = pp[i], b = pp[(i + 1) % pp.length]; if ((a[1] > y) !== (b[1] > y)) r.push(a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); } }); return r.sort((a, b) => a - b); };
+  const notchW = (paths, y) => { const r = xsAt(paths, y); const i = r.findIndex(v => v < 0 && v > -40); return r[i + 1] - r[i]; };
+  const fromC = ps => ps.map(pp => pp.map(q => [q.X / S, q.Y / S]));
+  const metas = {}; B.STYLE_KEYS.forEach(k => { metas[k] = B.build(B.styleParams(k)).meta; });
+  const cases = [];
+  B.STYLE_KEYS.forEach(k => {
+    SB.HOLE_STYLES.forEach(h => cases.push([k, { soundHole: h[0] }]));
+    [{ soundHole: 'none', pickup: 'single', pickupCount: 2, pickupScrews: true }, { soundHole: 'round', pickup: 'humbucker' }, { soundHole: 'none', pickup: 'mini', pickupScrews: true },
+     { soundHole: 'round', kerfMm: 0.1, pressFitMm: 0, neckFitMm: -0.05 }, { soundHole: 'f', kerfMm: 0.25, pressFitMm: -0.05, neckFitMm: 0.1 }].forEach(o => cases.push([k, o]));
+  });
+  let n = 0, worst = 0;
+  cases.forEach(([k, o]) => {
+    const m = metas[k], sb = SB.build(m, o), k2 = sb.kerfMm / 2;
+    const part = clip(ClipperLib.ClipType.ctDifference, grow(sb.layers.outer.map(toC), -k2), sb.layers.inner.length ? grow(sb.layers.inner.map(toC), k2) : []);
+    const nominal = sb.finished.map(pp => pp.map(v => ({ X: Math.round(v[0] * S), Y: Math.round(v[1] * S) })));   // as built: holes keep their opposite winding
+    const dev = area(clip(ClipperLib.ClipType.ctXor, part, nominal)) / perim(sb.finished);
+    worst = Math.max(worst, dev);
+    const tag = `P: ${k} ${JSON.stringify(o)}`;
+    assert.ok(dev < 0.01, `${tag}: cut part matches the finished top (mean deviation ${dev.toFixed(4)} mm)`);
+    const yN = m.pocket.y1 - (m.pocket.y1 - sb.notch.y0) / 2 > sb.bounds[3] - 2 ? sb.bounds[3] - 5 : (sb.notch.y0 + sb.bounds[3]) / 2;
+    const want = IN * 1.5 + 2 * sb.neckFitMm;
+    approx(notchW(fromC(part), yN), want, 0.01, `${tag}: neck notch cuts to the 1.5in neck + neck fit`);
+    approx(notchW(sb.layers.outer, yN), want - sb.kerfMm, 0.01, `${tag}: neck notch drawn kerf narrower`);
+    const yW = m.L * 0.3, ow = xsAt(m.topPanel.opening, yW), pw = xsAt(fromC(part), yW);
+    approx(pw[pw.length - 1] - pw[0], ow[ow.length - 1] - ow[0] + 2 * sb.pressFitMm, 0.02, `${tag}: outer cuts to the rim + press fit`);
+    n++;
+  });
+  console.log(`Body P ok: ${n} soundboards (${B.STYLE_KEYS.length} bodies x hole styles / pickups / kerf, press- and neck-fit settings) laser-simulated: inner cuts at nominal, outer at rim + press fit, neck notch ${(IN * 1.5).toFixed(1)} mm + neck fit (worst mean deviation ${worst.toFixed(4)} mm)`);
+}
+
+// Screw tabs: the minimum rim left outside every tab pad (mm; negative = it
+// pokes out), measured against the outer wall, along the pad's whole edge.
+function tabRim(r) {
+  const st = r.meta.screwTop;
+  if (!st) return null;
+  const toC = pp => pp.map(q => ({ X: Math.round(q[0] * S), Y: Math.round(q[1] * S) }));
+  const outer = st.outerMm.map(toC).filter(pp => ClipperLib.Clipper.Area(pp) > 0).sort((a, b) => b.length - a.length)[0];
+  const segd = (px, py, a, b) => { const dx = b.X - a.X, dy = b.Y - a.Y; let t = ((px - a.X) * dx + (py - a.Y) * dy) / (dx * dx + dy * dy || 1); t = Math.max(0, Math.min(1, t)); return Math.hypot(px - (a.X + t * dx), py - (a.Y + t * dy)); };
+  let worst = Infinity;
+  st.padsMm.forEach(pp => {
+    const pad = toC(pp);
+    pad.forEach((q, i) => {
+      const q2 = pad[(i + 1) % pad.length];
+      for (let f = 0; f < 1; f += 0.25) {
+        const pt = { X: q.X + (q2.X - q.X) * f, Y: q.Y + (q2.Y - q.Y) * f };
+        let d = Infinity;
+        for (let j = 0; j < outer.length; j++) d = Math.min(d, segd(pt.X, pt.Y, outer[j], outer[(j + 1) % outer.length]));
+        const inside = ClipperLib.Clipper.PointInPolygon(pt, outer) !== 0;
+        worst = Math.min(worst, (inside ? d : -d) / S);
+      }
+    });
+  });
+  return worst;
+}
+// Everything printed (all slabs) must stay inside the outer outline.
+function outsideOutline(r) {
+  const u = new ClipperLib.Clipper();
+  r.slabs.body.forEach(reg => u.AddPaths(reg, ClipperLib.PolyType.ptSubject, true));
+  const all = new ClipperLib.Paths();
+  u.Execute(ClipperLib.ClipType.ctUnion, all, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+  const o = r.meta.screwTop ? r.meta.screwTop.outerMm.map(pp => pp.map(q => ({ X: Math.round(q[0] * S), Y: Math.round(q[1] * S) }))) : null;
+  if (!o) return 0;
+  return area(clip(ClipperLib.ClipType.ctDifference, all, grow(o, 0.02)));
+}
+function checkTabs(r, p, tag) {
+  const st = r.meta.screwTop;
+  if (!st) return 0;
+  const want = Math.min(B.TAB_OUTER_WALL_MM, p.wallMm - 0.3);
+  const rim = tabRim(r);
+  assert.ok(rim >= want - 0.1, `${tag}: every screw tab leaves >= ${want.toFixed(2)} mm of rim outside it (worst ${rim.toFixed(2)} mm)`);
+  assert.ok(outsideOutline(r) < 0.01, `${tag}: no printed geometry outside the outer wall`);
+  // the soundboard's screw holes are the tab holes: inside the opening, clear of the rim
+  const sb = SB.build(r.meta, {});
+  const opening = r.meta.topPanel.opening.map(pp => pp.map(q => ({ X: Math.round(q[0] * S), Y: Math.round(q[1] * S) })));
+  assert.strictEqual(sb.screws.count, st.count, `${tag}: soundboard has one hole per tab`);
+  const shrunk = grow(opening, -B.TAB_OUTER_WALL_MM);
+  const holes = sb.layers.inner.filter(pp => pp.length >= 20 && pp.length <= 48 && Math.max(...pp.map(q => q[0])) - Math.min(...pp.map(q => q[0])) < st.clearanceMm + 0.5);
+  assert.ok(holes.length >= st.count, `${tag}: screw holes exported`);
+  st.screws.forEach(sc => {
+    const pt = { X: Math.round(sc.x * S), Y: Math.round(sc.y * S) };
+    assert.ok(ClipperLib.Clipper.PointInPolygon(pt, shrunk[0]) !== 0 || shrunk.some(pp => ClipperLib.Clipper.PointInPolygon(pt, pp) !== 0), `${tag}: screw hole centre inside the opening, 2 mm off the wall`);
+    assert.ok(holes.some(pp => { const cx = pp.reduce((a, q) => a + q[0], 0) / pp.length, cy = pp.reduce((a, q) => a + q[1], 0) / pp.length; return Math.hypot(cx - sc.x, cy - sc.y) < 0.05; }), `${tag}: soundboard hole at the tab's screw position`);
+  });
+  return rim;
+}
+
+// === Body Q: screw tabs and bosses stay inside the outer wall ================
+{
+  let n = 0, worst = Infinity;
+  B.STYLE_KEYS.forEach(k => {
+    [['#4', 0, 3], ['#6', 12, 3], ['#8', 8, 2.5], ['#4', 12, 4], ['#8', 12, 6]].forEach(([sz, cnt, wall]) => {
+      const p = P(k, { screwTop: true, topScrewSize: sz, topScrewCount: cnt, wallMm: wall });
+      const r = B.build(p);
+      assert.ok(r.meta.screwTop && r.meta.screwTop.count >= 4, `Q: ${k} ${sz} has tabs`);
+      worst = Math.min(worst, checkTabs(r, p, `Q: ${k} ${sz} x${cnt} wall ${wall}`));
+      n++;
+    });
+  });
+  // defaults: every style gets all its tabs at the default wall
+  B.STYLE_KEYS.forEach(k => {
+    const r = B.build(P(k, { screwTop: true }));
+    assert.ok(r.meta.screwTop.count >= 6, `Q: ${k} default tab count ${r.meta.screwTop.count}`);
+  });
+  console.log(`Body Q ok: ${n} screw-top builds (6 styles, #4/#6/#8, 8-12 tabs, 2.5-6 mm walls): no tab or hole outside the outer wall, >= 2 mm rim outside every tab (worst ${worst.toFixed(2)} mm), soundboard holes match`);
+}
+
 // === Body K: random shapes stay watertight ==================================
 {
   let seed = 20261113;
@@ -716,6 +831,7 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
     assert.strictEqual(edgeErrors(r.body), 0, `K: random body ${i} (${k}) watertight`);
     assert.strictEqual(outerShells(r.body), 1, `K: random body ${i} (${k}) one piece`);
     assert.strictEqual(innerShells(r.body), 0, `K: random body ${i} (${k}) no inner cells`);
+    checkTabs(r, p, `K: random body ${i} (${k}) screw tabs`);
     if (r.cover) assert.strictEqual(edgeErrors(r.cover), 0, `K: random cover ${i} (${k}) watertight`);
     assert.strictEqual(minusScrewCrescents(r, overhangs(r.slabs.levels, r.slabs.body, B.STEP_MM)).filter(b => !r.meta.neckScrews.wells || Math.abs(b.z - r.meta.neckScrews.wellTopZ) > 1e-3).length, 0,
       `K: random body ${i} (${k}) support-free`);

@@ -45,6 +45,8 @@
   var S = 1000;          // Clipper works in integers: 1 unit = 1 micron
   var STEP = 0.4;        // staircase step (mm) for every printed overhang
   var BLOCK_WALL_MM = 8; // solid neck block: wall round the pocket (sides and inner end)
+  var TAB_FILLET_MM = 3;      // screw tabs: concave fillet where they meet the rim's inside face
+  var TAB_OUTER_WALL_MM = 2;  // screw tabs: rim left outside the tab pad (at least; half a thinner wall)
   var ARC_TOL = 0.03 * S;
   var FLOOR_MIN = 15;    // mm of printed block kept under the neck pocket floor
   var WALL_MIN = 2.0;    // thinnest rim wall (five 0.4 mm perimeters)
@@ -959,7 +961,38 @@
   // ------------------------------------------------------------------
   // Build everything
   // ------------------------------------------------------------------
+  // Every mesh edge shared by exactly two triangles, in opposite directions.
+  function meshBadEdges(tris) {
+    function key(i) { return Math.round(tris[i] * 1e4) + ',' + Math.round(tris[i + 1] * 1e4) + ',' + Math.round(tris[i + 2] * 1e4); }
+    var E = new Map(), bad = 0, i, e;
+    for (i = 0; i < tris.length; i += 9) {
+      var v = [key(i), key(i + 3), key(i + 6)];
+      for (e = 0; e < 3; e++) {
+        var a = v[e], b = v[(e + 1) % 3], k = a < b ? a + '|' + b : b + '|' + a, r = E.get(k);
+        if (!r) { r = [0, 0]; E.set(k, r); }
+        r[0]++; r[1] += a < b ? 1 : -1;
+      }
+    }
+    E.forEach(function (r) { if (r[0] !== 2 || r[1] !== 0) bad++; });
+    return bad;
+  }
+
+  // Screw-top tabs can, on an odd outline, cross the rim at a grazing angle
+  // and leave a micron-sized seam in the mesh. If that happens, slide the tabs
+  // a fraction of a millimetre along the rim and rebuild (the seam moves or
+  // goes away); the geometry is otherwise identical.
   function build(input) {
+    var r = buildOnce(input, 0);
+    if (!(r.meta.screwTop && meshBadEdges(r.body))) return r;
+    var nudges = [0.13, 0.31, 0.47, 0.71, 0.89, 1.37];
+    for (var i = 0; i < nudges.length; i++) {
+      var r2 = buildOnce(input, nudges[i]);
+      if (r2.meta.screwTop && !meshBadEdges(r2.body)) { r2.meta.screwTop.nudgedMm = nudges[i]; return r2; }
+    }
+    return r;
+  }
+
+  function buildOnce(input, tabNudge) {
     var p = withDefaults(input);
     p.accessPanel = p.accessPanel === true || p.accessPanel === 'true' || p.accessPanel === 1;
     p.fitBed = !(p.fitBed === false || p.fitBed === 'false' || p.fitBed === 0);
@@ -1040,6 +1073,8 @@
     // ---- screw-on top: tab sizes (placed further down, once the braces are known)
     var tScrew = TOP_SCREWS[p.topScrewSize], tabR = clamp(p.tabBossMm, 8, 16) / 2;
     var tabC = tabR + 0.5;                 // hole centre in from the rim's inside face
+    var tabOuterWall = Math.min(TAB_OUTER_WALL_MM, p.wallMm - 0.3);   // rim left outside every tab (a wall under 2.3 mm gets less)
+    var tabEMm = Math.max(0.3, Math.min(1.5, p.wallMm - tabOuterWall));   // how far the pad runs into the wall
     var tabDepth = clamp(p.tabDepthMm, 6, 30), tabHole = tabDepth - 1;
     var tabOn = p.screwTop;
     if (tabOn && zShelf - tabDepth - tabC - tabR < p.floorMm + 2) {
@@ -1314,26 +1349,69 @@
       // n_k = tabC + tabR - k * STEP, so trimming it for the 45-degree
       // underside (level k keeps n <= n_k) reuses exactly the same points
       // at every level (no booleans, no rounding differences).
-      function tabShape(sv, k) {
+      var padE = {};   // per tab (arc position): how far its back runs into the wall at each tangent step, chosen in okAt
+      var BACK_N = 8;
+      function frame(sv) {
         var F = at(sv), A = at(sv - 4), B2 = at(sv + 4), tx = B2[0] - A[0], ty = B2[1] - A[1], tl = Math.hypot(tx, ty) || 1;
         tx /= tl; ty /= tl;
-        var nx = -ty, ny = tx, E = Math.min(1.5, p.wallMm / 2), R = tabR;
+        return { F: F, tx: tx, ty: ty, nx: -ty, ny: tx };
+      }
+      function tabShape(sv, k) {
+        var fr = frame(sv), F = fr.F, tx = fr.tx, ty = fr.ty;
+        // E: how far the pad's back runs into the rim wall (the same
+        // material; it only makes the join solid). It always leaves at least
+        // TAB_OUTER_WALL_MM of the rim outside it (or half a thin wall).
+        // FR: a concave fillet where the tab's sides meet the inside face, so
+        // there is no sharp inside corner there: a slicer parks its seam and
+        // over-packs perimeters in such a corner, which shows on the outside
+        // of a thin rim as a vertical ridge the height of the tab.
+        var nx = -ty, ny = tx, E = tabEMm, R = tabR, FR = TAB_FILLET_MM;
         var C = [F[0] + tabC * nx, F[1] + tabC * ny];
         var ns = [];
         for (var j = nTaperAll; j >= 0; j--) { var nv = tabC + R - j * STEP; if (nv > -E + 0.2) ns.push(nv); }
         ns = ns.filter(function (nv) { return nv <= tabC + R - k * STEP + 1e-9; });
-        function w(nv) { return nv <= tabC ? R : Math.sqrt(Math.max(0, R * R - (nv - tabC) * (nv - tabC))); }
+        function w(nv) {
+          if (nv <= 0) return R + FR;
+          if (nv < FR) return R + FR - Math.sqrt(Math.max(0, FR * FR - (FR - nv) * (FR - nv)));
+          return nv <= tabC ? R : Math.sqrt(Math.max(0, R * R - (nv - tabC) * (nv - tabC)));
+        }
         function pt(nv, tv) { return [F[0] + nv * nx + tv * tx, F[1] + nv * ny + tv * ty]; }
-        var q = [pt(-E, -R), pt(-E, R)];
+        // the pad's back follows the wall: a point every (R+FR)/4 mm along,
+        // each as deep as padE says (so it never leaves less than the rim)
+        var q = [], eb = padE[sv];
+        for (var bi = 0; bi <= BACK_N; bi++) q.push(pt(-(eb ? eb[bi] : E), (-1 + 2 * bi / BACK_N) * (R + FR)));
+        // the fillet, finer than the 0.4 mm trim steps (the lowest levels,
+        // trimmed to n < FR, keep only the part of it they reach)
+        var nsF = [];
+        for (var jf = 1; jf < 8; jf++) { var nf = FR * jf / 8; if (ns.indexOf(nf) < 0) nsF.push(nf); }
+        ns = ns.concat(nsF.filter(function (nf) { return nf > -E + 0.2 && nf <= tabC + R - k * STEP + 1e-9; })).sort(function (m, n2) { return m - n2; });
         ns.forEach(function (nv) { q.push(pt(nv, w(nv))); });
         for (var i = ns.length - 1; i >= 0; i--) if (w(ns[i]) > 1e-9) q.push(pt(ns[i], -w(ns[i])));
         var rp = toPath(q); if (ClipperLib.Clipper.Area(rp) < 0) rp.reverse();
         return { C: C, reg: [rp] };
       }
+      var rimIn = offset(O, -tabOuterWall + 0.02);
       function okAt(sv) {
-        var t0 = tabShape(sv, 0);
+        // the pad's back runs into the wall up to tabEMm, but at every step
+        // along it only as far as keeps the minimum rim (the wall curves),
+        // and always far enough in to be solid with the wall under the tab
+        var fr = frame(sv), eb = [], t0 = null;
+        for (var bi = 0; bi <= BACK_N; bi++) {
+          var tv = (-1 + 2 * bi / BACK_N) * (tabR + TAB_FILLET_MM), e = null;
+          for (var eTry = tabEMm; eTry >= 0.1 - 1e-9; eTry -= 0.1) {
+            var bp = { X: Math.round((fr.F[0] - eTry * fr.nx + tv * fr.tx) * S), Y: Math.round((fr.F[1] - eTry * fr.ny + tv * fr.ty) * S) };
+            if (!rimIn.some(function (rp) { return ClipperLib.Clipper.PointInPolygon(bp, rp) !== 0; })) continue;
+            if (Math.abs(tv) <= tabR && I.some(function (rp) { return ClipperLib.Clipper.PointInPolygon(bp, rp) !== 0; })) break;   // would sit in the cavity
+            e = eTry; break;
+          }
+          if (e === null) return null;
+          eb.push(e);
+        }
+        padE[sv] = eb;
+        var tt = tabShape(sv, 0);
+        if (areaMm2(diff(tt.reg, rimIn)) <= 0.0002 && tt.reg[0].every(function (q) { return rimIn.some(function (rp) { return ClipperLib.Clipper.PointInPolygon(q, rp) !== 0; }); })) t0 = tt;
+        if (!t0) { delete padE[sv]; return null; }
         if (areaMm2(inter(t0.reg, Kt)) > 0.01) return null;
-        if (areaMm2(diff(t0.reg, offset(O, -0.3))) > 0.01) return null;
         if (areaMm2(diff(circle(t0.C[0], t0.C[1], tabR + 0.3, 32), I)) > 0.01) return null;
         // its lowest level must sit on the rim wall (a tight curve can leave it hanging)
         if (areaMm2(diff(tabShape(sv, nTaperAll).reg, ringGrown)) > 0.005) return null;
@@ -1342,7 +1420,7 @@
       var ringGrown = offset(diff(O, I), STEP - 0.05);
       var nTab = Math.round(p.topScrewCount) > 0 ? Math.min(24, Math.round(p.topScrewCount)) : clamp(Math.round(per / 110), 6, 10);
       var stepS = 2, valid = [];
-      for (var sv = 0; sv < per; sv += stepS) valid.push(okAt(sv) ? sv : null);
+      for (var sv = tabNudge; sv < per; sv += stepS) valid.push(okAt(sv) ? sv : null);
       var best = null;
       for (var off = 0; off < per / nTab; off += per / nTab / 24) {
         var pick = [], cost = 0;
@@ -1537,7 +1615,7 @@
         // for the soundboard: the opening it presses into (the rim's inside
         // face), the glue land on the shelf, and the neck block's top
         opening: pathsToMm(union(I)), blockFootprint: pathsToMm(union(blockFoot)) },
-      pocket: { lengthMm: pl, widthMm: 2 * ph, depthMm: pocketDepth, floorZ: zF, y0: yP0, y1: L, cornerRadiusMm: pr, outline: pathsToMm(pocket) },
+      pocket: { lengthMm: pl, widthMm: 2 * ph, nominalWidthMm: 2 * (ph - p.pocketFitMm), fitMm: p.pocketFitMm, depthMm: pocketDepth, floorZ: zF, y0: yP0, y1: L, cornerRadiusMm: pr, outline: pathsToMm(pocket) },
       neckBlock: { x0: -xs, x1: xs, y0: yS0, y1: L, heightMm: zShelf, footprintMm: [2 * xs, L - yS0], plasticUnderPocketMm: zF,
         solid: true, wallAroundPocketMm: tw,
         ribs: !!neckInfo, neckBrace: neckInfo, filledSides: filled,
@@ -1551,6 +1629,7 @@
       screwTop: tabOn && tabs.length ? { count: tabs.length, screws: tabs.map(function (tb) { return { x: tb.x, y: tb.y }; }), size: p.topScrewSize, head: p.topScrewHead,
         pilotMm: tScrew.pilotMm, clearanceMm: tScrew.clearanceMm, headMm: p.topScrewHead === 'flat' ? tScrew.flatHeadMm : tScrew.panHeadMm,
         lengthIn: tScrew.lengthIn, bossMm: 2 * tabR, holeCentreInMm: tabC, holeDepthMm: tabHole, tabDepthMm: tabDepth, tabBottomZ: tabBottom,
+        padsMm: tabShapes.length ? pathsToMm(tabShapes[0]) : [], outerMm: pathsToMm(O), minRimMm: tabOuterWall,
         sizes: TOP_SCREWS } : null,
       neckScrews: { holes: holes.map(function (h) { return { x: h[0], y: h[1] }; }), holeMm: p.neckScrewHoleMm, wells: wells,
         wellTopZ: wells ? zWell : null, wellDiameterMm: p.wellDiameterMm, stack: stackMm, lengthMm: screwMm, lengthIn: screwIn,
@@ -1673,7 +1752,7 @@
 
   var api = {
     IN: IN, DEFAULTS: DEFAULTS, TOP_SCREWS: TOP_SCREWS, STYLES: STYLES, STYLE_KEYS: STYLE_KEYS, STYLE_FIELDS: STYLE_FIELDS,
-    BLOCK_WALL_MM: BLOCK_WALL_MM, STEP_MM: STEP, WALL_MIN_MM: WALL_MIN, FLOOR_MIN_MM: FLOOR_MIN_MM, OUTLINE_KEYS: OUTLINE_KEYS,
+    BLOCK_WALL_MM: BLOCK_WALL_MM, TAB_FILLET_MM: TAB_FILLET_MM, TAB_OUTER_WALL_MM: TAB_OUTER_WALL_MM, STEP_MM: STEP, WALL_MIN_MM: WALL_MIN, FLOOR_MIN_MM: FLOOR_MIN_MM, OUTLINE_KEYS: OUTLINE_KEYS,
     styleParams: styleParams, matchStyle: matchStyle, withDefaults: withDefaults,
     shapeOf: shapeOf, halfWidth: halfWidth, outlinePoints: outlinePoints, tstyleProportions: tstyleProportions, flipZ: flipZ,
     build: build, solidAt: solidAt, panelMesh: panelMesh, panelSVG: panelSVG, panelDXF: panelDXF,
