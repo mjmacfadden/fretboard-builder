@@ -14,8 +14,13 @@
  * Compensation: the finished outer edge is the rim's inside face plus the
  * press-fit interference; the cut path runs kerf/2 outside that. The notch
  * round the neck pocket is part of the outer path but has no interference
- * (it fits the neck, not the rim): kerf/2 only. Inner cuts run kerf/2
- * inside the finished hole. So the finished part comes out true to size.
+ * (it fits the neck, not the rim): it is drawn kerf/2 narrower than the
+ * finished notch, so the burn opens it to size. The finished notch is the
+ * NOMINAL pocket (e.g. 1.5" = 38.1 mm wide; not the plastic pocket, which
+ * is 0.15 mm/side bigger so the neck drops in) plus the neck fit setting
+ * (per side; 0 = exact, negative = snug interference). Inner cuts run
+ * kerf/2 inside the finished hole. So the finished part comes out true to
+ * size.
  *
  * Coordinates as the body: x across, y along (tail 0, neck end L). Files
  * are drawn neck up.
@@ -48,6 +53,7 @@
     holeAngleDeg: null,      // tilt; null = automatic
     kerfMm: 0.18,            // laser kerf (cut width), CO2 on 1/8" ply: about 0.15-0.2
     pressFitMm: 0.05,        // interference per side at the rim (finished top this much bigger)
+    neckFitMm: 0,            // neck notch, per side: + = looser, - = snug (interference); 0 = exactly the nominal neck width
     pickup: 'none',          // none | single | humbucker | mini | custom (see PICKUPS)
     pickupCount: 1,          // 1-3, side by side along the body
     pickupYPct: 0,           // centre of the group, % of the length from the tail; 0 = automatic
@@ -329,7 +335,7 @@
   function withDefaults(o) {
     var out = {};
     Object.keys(DEFAULTS).forEach(function (k) { out[k] = (o && o[k] !== undefined && o[k] !== '') ? o[k] : DEFAULTS[k]; });
-    ['holeSizeMm', 'holeYPct', 'holeCount', 'holeSpacingMm', 'kerfMm', 'pressFitMm', 'pickupCount', 'pickupYPct', 'pickupXMm', 'pickupSpacingMm',
+    ['holeSizeMm', 'holeYPct', 'holeCount', 'holeSpacingMm', 'kerfMm', 'pressFitMm', 'neckFitMm', 'pickupCount', 'pickupYPct', 'pickupXMm', 'pickupSpacingMm',
       'pickupAngleDeg', 'pickupLengthMm', 'pickupWidthMm', 'pickupCornerMm'].forEach(function (k) { out[k] = Number(out[k]) || 0; });
     out.pickupScrews = out.pickupScrews === true || out.pickupScrews === 'true';
     if (!PICKUPS[out.pickup]) out.pickup = 'none';
@@ -340,6 +346,7 @@
     if (!F_VARIANTS.some(function (h) { return h[0] === out.fVariant; })) out.fVariant = 'classic';
     out.kerfMm = Math.max(0, Math.min(1, out.kerfMm));
     out.pressFitMm = Math.max(-0.5, Math.min(0.5, out.pressFitMm));
+    out.neckFitMm = Math.max(-0.5, Math.min(0.5, out.neckFitMm));
     return out;
   }
 
@@ -349,8 +356,22 @@
     var pocket = union(meta.pocket.outline.map(P));
     var block = union(tp.blockFootprint.map(P));
     var shelfW = meta.shelf.widthMm;
-    // finished top: the opening plus the interference, less the pocket notch (true size)
-    var finished = diff(grow(opening, o.pressFitMm), pocket);
+    // the neck notch: the NOMINAL pocket (the neck's own width, not the
+    // plastic pocket with its drop-in clearance) plus the neck fit per side
+    var pk0 = meta.pocket, nf = o.neckFitMm;
+    var notchHalf = (pk0.nominalWidthMm !== undefined ? pk0.nominalWidthMm : pk0.widthMm) / 2 + nf;
+    var notchR = Math.max(0, Math.min(notchHalf, pk0.cornerRadiusMm + nf)), notchY0 = pk0.y0 - nf;
+    var notch = (function () {
+      var q = [[-notchHalf, L + 20]], n = 32, i;
+      if (notchR > 0) {
+        for (i = 0; i <= n; i++) { var a1 = Math.PI * (1 + 0.5 * i / n); q.push([-notchHalf + notchR + notchR * Math.cos(a1), notchY0 + notchR + notchR * Math.sin(a1)]); }
+        for (i = 0; i <= n; i++) { var a2 = Math.PI * (1.5 + 0.5 * i / n); q.push([notchHalf - notchR + notchR * Math.cos(a2), notchY0 + notchR + notchR * Math.sin(a2)]); }
+      } else q.push([-notchHalf, notchY0], [notchHalf, notchY0]);
+      q.push([notchHalf, L + 20]);
+      return union([P(q)]);
+    })();
+    // finished top: the opening plus the interference, less the neck notch (true size)
+    var finished = diff(grow(opening, o.pressFitMm), notch);
     var openMm = M(opening);
     function widthAt(y) {
       var xs = [];
@@ -541,7 +562,9 @@
       pickups: pk, pickupAreaMm2: area(PU),   // the finished part (with holes), for the 3D preview
       layers: { outer: M(outerCut), inner: M(innerCuts), engrave: M(engrave) },
       sizeMm: [fb[2] - fb[0], fb[3] - fb[1]], cutSizeMm: [cb[2] - cb[0], cb[3] - cb[1]], bounds: fb, cutBounds: cb,
-      kerfMm: o.kerfMm, pressFitMm: o.pressFitMm, minBridgeMm: MIN_BRIDGE_MM, glueMarginMm: GLUE_MARGIN_MM,
+      kerfMm: o.kerfMm, pressFitMm: o.pressFitMm, neckFitMm: nf,
+      notch: { widthMm: 2 * notchHalf, nominalWidthMm: 2 * notchHalf - 2 * nf, drawnWidthMm: 2 * notchHalf - o.kerfMm, y0: notchY0, cornerRadiusMm: notchR },
+      minBridgeMm: MIN_BRIDGE_MM, glueMarginMm: GLUE_MARGIN_MM,
       plate: plate.length ? { holes: plate, spec: PLATE } : null,
       screws: sc ? { count: screws.length, size: sc.size, clearanceMm: sc.clearanceMm, headMm: sc.headMm, head: sc.head } : null,
       style: meta.style, lengthMm: meta.lengthMm
@@ -570,7 +593,7 @@
     function tx(q) { return [q[0] - b[0] + MARGIN, b[3] - q[1] + MARGIN]; } // neck up
     var label = (title || 'Soundboard') + ': finished ' + sb.sizeMm[1].toFixed(1) + ' x ' + sb.sizeMm[0].toFixed(1) + ' mm (' +
       (sb.sizeMm[1] / IN).toFixed(2) + ' x ' + (sb.sizeMm[0] / IN).toFixed(2) + ' in), cut path ' + sb.cutSizeMm[1].toFixed(2) + ' x ' + sb.cutSizeMm[0].toFixed(2) +
-      ' mm; kerf ' + sb.kerfMm.toFixed(2) + ' mm, press fit +' + sb.pressFitMm.toFixed(2) + ' mm/side';
+      ' mm; kerf ' + sb.kerfMm.toFixed(2) + ' mm, press fit +' + sb.pressFitMm.toFixed(2) + ' mm/side; neck notch ' + sb.notch.widthMm.toFixed(2) + ' mm finished';
     var calY = h + 2 * MARGIN;
     return { W: W, H: Hh, tx: tx, cal: cal ? { x: MARGIN, y: calY, size: CAL } : null, label: label, label2: 'Square must measure exactly 100.0 x 100.0 mm. Units: mm, 1:1.' };
   }

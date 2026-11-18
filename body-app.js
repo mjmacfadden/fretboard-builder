@@ -27,7 +27,7 @@
   var styleEl = $('style');
   var shape = 'bouts';      // the current outline family (kept when you go Custom)
   var result = null, preview = null, viewMode = 'body', timer = null, tab = 'body';
-  var SB_NUM = ['holeSizeMm', 'holeXMm', 'holeYPct', 'holeCount', 'holeSpacingMm', 'holeAngleDeg', 'kerfMm', 'pressFitMm',
+  var SB_NUM = ['holeSizeMm', 'holeXMm', 'holeYPct', 'holeCount', 'holeSpacingMm', 'holeAngleDeg', 'kerfMm', 'pressFitMm', 'neckFitMm',
     'pickupCount', 'pickupYPct', 'pickupXMm', 'pickupSpacingMm', 'pickupAngleDeg', 'pickupLengthMm', 'pickupWidthMm', 'pickupCornerMm'];
   var SB_SEL = ['soundHole', 'fVariant', 'pickup'];
 
@@ -39,6 +39,7 @@
     o.pickupScrews = $('pickupScrews').checked;
     if (o.kerfMm === null) o.kerfMm = SBL.DEFAULTS.kerfMm;
     if (o.pressFitMm === null) o.pressFitMm = SBL.DEFAULTS.pressFitMm;
+    if (o.neckFitMm === null) o.neckFitMm = SBL.DEFAULTS.neckFitMm;
     SB_SEL.forEach(function (k) { o[k] = $(k).value; });
     o.calibration = $('sbCalibration').checked;
     o.plateMarks = $('plateMarks').checked && !$('plate-row').hidden;
@@ -213,7 +214,9 @@
       '″), ⅛″ ply; files at 1:1 in millimetres (SVG width/height in mm, viewBox in mm)' + (sb.screws ? '; ' + sb.screws.count + ' × ' + sb.screws.size + ' screw holes (' + sb.screws.clearanceMm + ' mm, head ' + sb.screws.headMm + ' mm engraved)' : '') +
       (sb.plate ? '; plate bolt slots engraved at 7″ × 4¾″ (½″ × 0.28″ slots)' : '');
     $('sb-kerf-out').textContent = 'kerf ' + sb.kerfMm.toFixed(2) + ' mm, press fit ' + (sb.pressFitMm >= 0 ? '+' : '') + sb.pressFitMm.toFixed(2) + ' mm per side: the outer cut runs ' +
-      (sb.kerfMm / 2 + sb.pressFitMm).toFixed(3) + ' mm outside the rim line (kerf/2 + press fit; the neck notch kerf/2 only); inner cuts ' + (sb.kerfMm / 2).toFixed(3) + ' mm inside (kerf/2). Cut path ' +
+      (sb.kerfMm / 2 + sb.pressFitMm).toFixed(3) + ' mm outside the rim line (kerf/2 + press fit); inner cuts ' + (sb.kerfMm / 2).toFixed(3) + ' mm inside (kerf/2). Neck notch: ' +
+      sb.notch.widthMm.toFixed(2) + ' mm (' + (sb.notch.widthMm / IN).toFixed(3) + '″) wide once cut = the ' + sb.notch.nominalWidthMm.toFixed(1) + ' mm neck ' +
+      (sb.neckFitMm ? (sb.neckFitMm > 0 ? '+ ' : '− ') + Math.abs(sb.neckFitMm).toFixed(2) + ' mm per side' : 'exactly') + '; drawn ' + sb.notch.drawnWidthMm.toFixed(2) + ' mm (the burn opens it by the kerf). Cut path ' +
       sb.cutSizeMm[1].toFixed(2) + ' × ' + sb.cutSizeMm[0].toFixed(2) + ' mm.';
     var h = sb.hole;
     $('sb-hole-out').textContent = h.style === 'none' ? 'none' : (h.style + (h.variant ? ' (' + h.variant + ')' : '') + ', ' + h.sizeMm.toFixed(0) + ' mm, centre ' + h.x.toFixed(0) + ' mm across, ' +

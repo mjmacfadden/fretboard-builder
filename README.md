@@ -192,6 +192,15 @@ the fretboard builder.
   re-drill as the threads wear: #4 → #6 → #8, still 3.85 mm of plastic
   round a #8 pilot), its top flush with the glue surface, 12 mm deep, then
   a **45° underside** back into the wall (0.4 mm steps), so no supports.
+  **Tabs stay inside the outer wall**: the back of each tab runs only part
+  way into the rim (and follows its curve), so at least **2 mm of rim**
+  (less only on a wall under 2.3 mm) is left outside every tab, even on
+  tight bends such as the waist; a tab that cannot keep that is not placed
+  (a warning says how many fitted). A small concave fillet joins the tab
+  to the rim's inside face. Earlier versions let the back corners of a tab
+  come within 0.3–1.2 mm of the outside on tight curves (a thin skin that a
+  slicer can show as a vertical ridge). If a rare outline leaves a seam in
+  the mesh, the tabs slide a fraction of a mm and it is rebuilt.
   Default screw **#4 × ½″ pan head**. The screw-size setting changes the
   pilot hole and the marks on the top panel:
 
@@ -273,8 +282,14 @@ the fretboard builder.
     as thin wood. Every default design on every body passes.
   - **Laser kerf** (default **0.18 mm**, CO₂ on ⅛″ ply) and **press fit**
     (default **+0.05 mm** per side): the outer cut runs kerf/2 + press fit
-    outside the rim line (the neck notch kerf/2 only), inner cuts kerf/2
-    inside, so the finished part is true to size. Cut a test strip first.
+    outside the rim line, inner cuts kerf/2 inside, so the finished part is
+    true to size. Cut a test strip first.
+  - **Neck fit** (default **0**, per side): the neck notch is drawn kerf/2
+    narrower on each side and comes out at the neck's own width, **1.5″ =
+    38.1 mm** by default (the pocket width setting without the plastic
+    pocket's 0.15 mm/side drop-in clearance). Negative = snugger
+    (interference), positive = looser. Up to the previous commit the notch
+    used the plastic pocket outline, so it cut 38.4 mm.
   - **Exports**, all 1:1 in millimetres: SVG (width/height in mm and a
     matching mm viewBox, Inkscape layers), DXF (R12, $INSUNITS = mm) and
     PDF. Layers / colours: outer cut red, inner cuts blue, engrave black,
