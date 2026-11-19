@@ -23,6 +23,8 @@
   .view-row button:hover { border-color: var(--accent); }
   .status { color: #8a7a5f; font-size: .85rem; min-height: 1.2em; margin: .3rem 0 0; }
   .readouts .k { flex-basis: 9rem; }
+  #jack-preview { height: 360px; border: 1px solid var(--line); border-radius: 6px; background: linear-gradient(#e8ddc3, #c9b78f); overflow: hidden; margin-top: .7rem; }
+  #jack-preview canvas { display: block; }
   .notes { margin-top: 1rem; }
   .notes summary { cursor: pointer; font-weight: bold; }
   .notes li { margin: .25rem 0; line-height: 1.4; }
@@ -409,6 +411,62 @@
     <div class="tabs" role="tablist">
       <button type="button" id="tab-body" class="active" role="tab">Body</button>
       <button type="button" id="tab-sb" role="tab">Soundboard</button>
+      <button type="button" id="tab-jack" role="tab">Jack holder</button>
+    </div>
+    <div id="jack-view" hidden>
+      <label class="check">
+        <input type="checkbox" id="jackHolder">
+        Add a jack holder to the body <span class="hint">(a reinforced boss and a hole in the side wall, off by default; the cup below is a separate print)</span>
+      </label>
+      <div id="jack-body-rows">
+        <label>Side
+          <select id="jackSide">
+            <option value="treble" selected>Treble side</option>
+            <option value="bass">Bass side</option>
+          </select></label>
+        <label>Position along the body <span class="hint">(0 = the widest point of that side)</span>
+          <span class="row"><input type="number" id="jackYPct" value="0" min="0" max="97" step="1"><span class="unit">% from the tail</span></span></label>
+        <label>Hole height <span class="hint">(centre, up from the back face)</span>
+          <span class="row"><input type="number" id="jackHeightMm" value="19.5" min="8" max="60" step="0.5"><span class="unit">mm</span></span></label>
+      </div>
+      <details class="advanced">
+        <summary>Cup and jack size</summary>
+        <label>Nut seat
+          <select id="jackNutSeat">
+            <option value="flat" selected>Flat (hex pocket, a 13 mm bridge)</option>
+            <option value="cone">45° cone (longer cup, no bridge)</option>
+          </select></label>
+        <label>Jack hole <span class="row"><input type="number" id="jackHoleMm" value="9.7" min="5" max="14" step="0.1"><span class="unit">mm</span></span></label>
+        <label>Nut across flats <span class="row"><input type="number" id="jackHexMm" value="13" min="8" max="22" step="0.1"><span class="unit">mm</span></span></label>
+        <label>Nut pocket depth <span class="row"><input type="number" id="jackHexDepthMm" value="3" min="1.5" max="8" step="0.1"><span class="unit">mm</span></span></label>
+        <label>Flange diameter <span class="row"><input type="number" id="jackFlangeMm" value="26" min="20" max="30" step="0.5"><span class="unit">mm</span></span></label>
+        <label>Flange thickness <span class="row"><input type="number" id="jackFlangeThickMm" value="2" min="1.2" max="4" step="0.1"><span class="unit">mm</span></span></label>
+        <label>Barrel diameter <span class="row"><input type="number" id="jackBarrelMm" value="21.5" min="16" max="24" step="0.1"><span class="unit">mm</span></span></label>
+        <label>Barrel length <span class="row"><input type="number" id="jackBarrelLenMm" value="8.5" min="4" max="16" step="0.1"><span class="unit">mm</span></span></label>
+        <label>Fit clearance <span class="hint">(cup in the seat; raise it if your printer runs tight)</span>
+          <span class="row"><input type="number" id="jackFitMm" value="0.2" min="0.05" max="0.6" step="0.05"><span class="unit">mm</span></span></label>
+        <label>Detent interference <span class="hint">(0 = no click; the bump the lugs ride over)</span>
+          <span class="row"><input type="number" id="jackDetentMm" value="0.55" min="0" max="1" step="0.05"><span class="unit">mm</span></span></label>
+      </details>
+      <div id="jack-preview-wrap">
+        <div id="jack-preview"></div>
+      </div>
+      <div class="view-row">
+        <button type="button" id="dl-jack-cup">Jack cup STL</button>
+        <button type="button" data-jcam="iso">Angle</button>
+        <button type="button" data-jcam="top">Top</button>
+        <button type="button" data-jcam="under">Underside</button>
+      </div>
+      <div class="readouts">
+        <div><span class="k">Cup</span><span class="v" id="jack-cup-out">—</span></div>
+        <div><span class="k">Bayonet</span><span class="v" id="jack-bayonet-out">—</span></div>
+        <div><span class="k">Detent</span><span class="v" id="jack-detent-out">—</span></div>
+        <div><span class="k">Lock strength</span><span class="v" id="jack-lock-out">—</span></div>
+        <div><span class="k">Boss and walls</span><span class="v" id="jack-boss-out">—</span></div>
+        <div><span class="k">In the body</span><span class="v" id="jack-body-out">—</span></div>
+        <div><span class="k">Printing</span><span class="v" id="jack-print-out">—</span></div>
+      </div>
+      <p class="warning" id="jack-warnings" hidden></p>
     </div>
     <div id="sb-view" hidden>
       <div id="sb-svg"></div>
@@ -456,6 +514,7 @@
       <div><span class="k">Screw-on top</span><span class="v" id="topscrews-out">—</span></div>
       <div><span class="k">Fit check</span><span class="v" id="fit-out">—</span></div>
       <div><span class="k">Back access panel</span><span class="v" id="access-out">—</span></div>
+      <div><span class="k">Jack holder</span><span class="v" id="jack-out">off (turn it on in the Jack holder tab)</span></div>
       <div><span class="k">Overhangs</span><span class="v" id="overhang-out">—</span></div>
     </div>
     </div>
@@ -487,6 +546,7 @@
 
 <script src="vendor/earcut.min.js"></script>
 <script src="vendor/clipper.js"></script>
+<script src="jack.js"></script>
 <script src="body-geometry.js"></script>
 <script src="soundboard.js"></script>
 <script src="stl.js"></script>

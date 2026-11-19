@@ -20,13 +20,16 @@
     'plateThicknessMm', 'screwBiteMm', 'wellDiameterMm', 'wellFloorMm', 'accessLengthMm', 'accessWidthMm',
     'accessCornerMm', 'accessPos', 'coverThicknessMm', 'coverFitMm', 'accessRingMm', 'accessRingHeightMm',
     'coverScrews', 'coverScrewHoleMm', 'coverScrewClearMm', 'bedMarginMm', 'braceCount', 'braceWidthMm', 'braceHeightMm',
-    'braceEndHeightMm', 'topScrewCount', 'tabBossMm', 'tabDepthMm'];
-  var SELECT_FIELDS = ['pocketCorners', 'neckScrewMode', 'topScrewSize', 'topScrewHead', 'bracePositions'];
-  var CHECK_FIELDS = ['accessPanel', 'fitBed', 'leftHanded', 'neckBlockRibs', 'ladderBraces', 'screwTop', 'pocketOpen'];
+    'braceEndHeightMm', 'topScrewCount', 'tabBossMm', 'tabDepthMm',
+    'jackYPct', 'jackHeightMm', 'jackHoleMm', 'jackHexMm', 'jackHexDepthMm', 'jackFlangeMm', 'jackFlangeThickMm', 'jackBarrelMm', 'jackBarrelLenMm', 'jackFitMm', 'jackDetentMm'];
+  // the cup's own sizes: while the holder is off they only redraw the cup
+  var JACK_CUP_ONLY = ['jackHoleMm', 'jackHexMm', 'jackHexDepthMm', 'jackFlangeMm', 'jackFlangeThickMm', 'jackBarrelMm', 'jackBarrelLenMm', 'jackFitMm', 'jackDetentMm', 'jackNutSeat'];
+  var SELECT_FIELDS = ['pocketCorners', 'neckScrewMode', 'topScrewSize', 'topScrewHead', 'bracePositions', 'jackSide', 'jackNutSeat'];
+  var CHECK_FIELDS = ['accessPanel', 'fitBed', 'leftHanded', 'neckBlockRibs', 'ladderBraces', 'screwTop', 'pocketOpen', 'jackHolder'];
 
   var styleEl = $('style');
   var shape = 'bouts';      // the current outline family (kept when you go Custom)
-  var result = null, preview = null, viewMode = 'body', timer = null, tab = 'body';
+  var result = null, preview = null, jackPreview = null, jackCup = null, viewMode = 'body', timer = null, tab = 'body';
   var SB_NUM = ['holeSizeMm', 'holeXMm', 'holeYPct', 'holeCount', 'holeSpacingMm', 'holeAngleDeg', 'holeShrink', 'kerfMm', 'pressFitMm', 'neckFitMm',
     'holeMinMm', 'holeFalloff', 'holeMinHoleMm', 'holeMinWebMm', 'holePatchMarginMm', 'holePatchWidthMm', 'holePatchLengthMm',
     'pickupCount', 'pickupYPct', 'pickupXMm', 'pickupSpacingMm', 'pickupAngleDeg', 'pickupLengthMm', 'pickupWidthMm', 'pickupCornerMm'];
@@ -177,6 +180,11 @@
     $('overhang-out').textContent = 'no supports: vertical walls, 45° staircases (steps of ' + m.overhang.stairStepMm.toFixed(2) + ' mm or less)' +
       (ns.wells ? ', plus the flat round roofs of the ' + ns.wellDiameterMm + ' mm wells (short bridges)' : '');
 
+    jackCup = null;
+    var jm = m.jack;
+    $('jack-out').textContent = !jm || !jm.on ? (jm && jm.reason ? 'left out: ' + jm.reason : 'off (turn it on in the Jack holder tab)')
+      : (jm.side === 'bass' ? 'bass' : 'treble') + ' side, ' + jm.yMm.toFixed(0) + ' mm from the tail (' + jm.yPct.toFixed(0) + '%)' + (jm.autoPosition ? ', the widest point' : '') + ', hole centre ' + jm.holeCentreZ.toFixed(1) + ' mm up; flat ' +
+        jm.flatWidthMm.toFixed(1) + ' mm wide; boss ' + jm.boss.widthMm.toFixed(1) + ' mm wide, ' + jm.boss.depthMm + ' mm deep';
     var warnEl = $('warnings');
     warnEl.hidden = !w.length;
     warnEl.textContent = w.join(' ');
@@ -196,6 +204,34 @@
     $('status').textContent = 'Built in ' + (Date.now() - t0) + ' ms — ' +
       (m.triangles.body + m.triangles.cover).toLocaleString() + ' triangles, watertight.';
     render(true);
+    if (tab === 'jack') drawJack(true);
+  }
+
+  // ---- jack holder tab: the printable cup, its numbers, and the body side
+  function jackLayers() { return [{ tris: jackCup.tris, color: [208, 170, 112] }]; }
+  function drawJack(keepView) {
+    var p = readParams();
+    $('jack-body-rows').hidden = !p.jackHolder;
+    if (!jackPreview) jackPreview = window.Preview3D.create($('jack-preview'), $('preview-fallback'));
+    try { if (!jackCup) jackCup = B.buildJackCup(p); } catch (e) { $('jack-warnings').hidden = false; $('jack-warnings').textContent = 'Could not build the cup: ' + e.message; return; }
+    var c = jackCup.meta, n = c.numbers, jm = result && result.meta.jack;
+    if (jackPreview && tab === 'jack') jackPreview.setScene(jackLayers(), keepView && jackCup.viewed);
+    jackCup.viewed = true;
+    $('jack-cup-out').textContent = c.flangeMm + ' × ' + c.flangeThickMm + ' mm flange, ' + c.barrelMm + ' × ' + c.barrelLenMm + ' mm barrel, ' + c.holeMm + ' mm hole, ' + c.hexMm + ' mm across flats × ' + c.hexDepthMm +
+      ' mm nut pocket; ' + c.heightMm.toFixed(1) + ' mm tall, ' + c.volumeCm3.toFixed(1) + ' cm³';
+    $('jack-bayonet-out').textContent = c.lugs.count + ' lugs (' + c.lugs.widthMm + ' × ' + c.lugs.heightMm + ' mm, 180° apart) on the barrel; push in with the lugs top and bottom, turn a quarter turn clockwise (seen from outside) to lock. ' +
+      'The lugs\' undersides are 45°, matching a 45° face on the lip, so the cup seats snug and prints flange-down without supports.';
+    $('jack-detent-out').textContent = 'a ' + p.jackDetentMm + ' mm bump behind each locked lug; about ' + n.detentInstallForceAtRimN.toFixed(0) + ' N at the rim to click in, ' + n.detentReleaseForceAtRimN.toFixed(0) +
+      ' N to turn it back out (' + n.detentReleaseTorqueNmm.toFixed(0) + ' N·mm): a firm quarter turn by hand. Estimates for printed PETG; confirm on a print.';
+    $('jack-lock-out').textContent = 'pulls out at about ' + n.pullOutN.toFixed(0) + ' N (' + (n.pullOutN / 9.81).toFixed(0) + ' kgf) along the axis; a cable tug is along or across the axis, never a turn, so it cannot unlock the detent.';
+    $('jack-boss-out').textContent = 'boss ' + n.bossWidthMm + ' mm wide × ' + n.bossDepthMm + ' mm deep (' + n.bossBackMm + ' mm past the wall), solid from the floor to the shelf; lip ' + n.lipThicknessMm[0].toFixed(1) + '–' + n.lipThicknessMm[1].toFixed(1) +
+      ' mm thick, grooves ' + n.grooveDepthMm[0].toFixed(1) + '–' + n.grooveDepthMm[1].toFixed(1) + ' mm deep, ' + n.plasticAroundGrooveMm.side + ' mm of plastic beside and ' + n.plasticAroundGrooveMm.behind + ' mm behind the grooves';
+    $('jack-body-out').textContent = !p.jackHolder ? 'the holder is off: the body is unchanged' : jm && jm.on ? $('jack-out').textContent : jm && jm.reason ? 'left out: ' + jm.reason : 'building…';
+    $('jack-print-out').textContent = 'cup: print flange down, no supports' + (c.bridges.length ? ' except the ' + c.bridges[0].spanMm + ' mm flat roof of the nut seat (a short bridge; choose the 45° cone seat to avoid it)' : '') +
+      '. Body: the boss and the hole print straight up with 45° roofs, no supports.';
+    var jw = result ? result.warnings.filter(function (x) { return /jack|flat for/i.test(x); }) : [];
+    $('jack-warnings').hidden = !jw.length; $('jack-warnings').textContent = jw.join(' ');
+    $('dl-jack-cup').dataset.name = 'jack-cup-' + p.jackFlangeMm + 'mm.stl';
   }
 
   // ---- soundboard (2D, cheap: rebuilt on its own when only its fields change)
@@ -244,9 +280,12 @@
     tab = t;
     $('tab-body').classList.toggle('active', t === 'body');
     $('tab-sb').classList.toggle('active', t === 'sb');
+    $('tab-jack').classList.toggle('active', t === 'jack');
     $('body-view').hidden = t !== 'body';
     $('sb-view').hidden = t !== 'sb';
+    $('jack-view').hidden = t !== 'jack';
     if (t === 'body') render(true);
+    if (t === 'jack') drawJack(true);
   }
 
   function schedule() {
@@ -283,12 +322,23 @@
     if (!el) return;
     el.addEventListener('input', function () { styleEl.value = 'custom'; });
   });
-  NUM_FIELDS.forEach(function (k) { $(k).addEventListener('input', schedule); });
-  SELECT_FIELDS.forEach(function (k) { $(k).addEventListener('change', schedule); });
+  function scheduleField(k) { return function () { if (JACK_CUP_ONLY.indexOf(k) >= 0 && !$('jackHolder').checked) { jackCup = null; drawJack(false); } else schedule(); }; }
+  NUM_FIELDS.forEach(function (k) { $(k).addEventListener('input', scheduleField(k)); });
+  SELECT_FIELDS.forEach(function (k) { $(k).addEventListener('change', scheduleField(k)); });
   CHECK_FIELDS.forEach(function (k) { $(k).addEventListener('change', schedule); });
   $('bedIn').addEventListener('input', schedule);
 
   // the body STL is already in print orientation (back face on z = 0)
+  $('dl-jack-cup').addEventListener('click', function () { if (!jackCup) drawJack(false); if (jackCup) download(STLExport.trianglesToSTL(jackCup.tris), $('dl-jack-cup').dataset.name || 'jack-cup.stl'); });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-jcam]'), function (btn) {
+    btn.addEventListener('click', function () {
+      if (!jackPreview || !jackCup) return;
+      var h = jackCup.meta.heightMm, cam = btn.dataset.jcam;
+      if (cam === 'iso') jackPreview.setView({ az: -0.6, el: 0.7, zoom: 1.6, center: [0, 0, h / 2] });
+      if (cam === 'top') jackPreview.setView({ az: 0, el: 1.5, zoom: 1.6, center: [0, 0, h / 2] });
+      if (cam === 'under') jackPreview.setView({ az: 0, el: -1.5, zoom: 1.6, center: [0, 0, h / 2] });
+    });
+  });
   $('dl-body').addEventListener('click', function () { if (result) download(STLExport.trianglesToSTL(result.body), result.names.body); });
   // the cover prints outer face down; it is modelled that way
   $('dl-cover').addEventListener('click', function () { if (result && result.cover) download(STLExport.trianglesToSTL(result.cover), result.names.cover); });
@@ -303,6 +353,7 @@
   $('pickupScrews').addEventListener('change', soundboard);
   $('tab-body').addEventListener('click', function () { setTab('body'); });
   $('tab-sb').addEventListener('click', function () { setTab('sb'); });
+  $('tab-jack').addEventListener('click', function () { setTab('jack'); });
   $('dl-cover-svg').addEventListener('click', function () { if (result && result.cover) download(B.panelSVG(coverCut(), 'Cover plate (outer face)'), result.names.coverSvg, 'image/svg+xml'); });
   $('dl-cover-dxf').addEventListener('click', function () { if (result && result.cover) download(B.panelDXF(coverCut()), result.names.coverDxf, 'application/dxf'); });
 

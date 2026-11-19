@@ -1347,7 +1347,7 @@
         if (e2 < eMin) eMin = e2;
       }
       var sag = eMax - eMin;
-      if (!reason && sag > 6) reason = 'the side is too curved there for a flat the flange can sit on (' + sag.toFixed(1) + ' mm over ' + (2 * jd.wPad).toFixed(0) + ' mm); move the jack to a straighter part';
+      if (!reason && sag > 8) reason = 'the side is too curved there for a flat the flange can sit on (' + sag.toFixed(1) + ' mm over ' + (2 * jd.wPad).toFixed(0) + ' mm); move the jack to a straighter part';
       // the flange face must face along the side: the outline tangent at the flat within ~25 degrees of straight
       var yHere = ext(yS - 2), yThere = ext(yS + 2);
       if (!reason && yHere !== null && yThere !== null && Math.abs(Math.atan((yThere - yHere) / 4)) > 25 * Math.PI / 180)
@@ -1358,6 +1358,7 @@
       var zcMax = zTopLim - lay.topV, zcMin = zBotLim - (-jd.rg);
       if (!reason && zcMin > zcMax) reason = 'the body is too shallow for the jack seat (it needs ' + (zcMin - zcMax).toFixed(0) + ' mm more room between the floor and the shelf lip)';
       var notes = [];
+      if (!reason && sag > 4) notes.push('The flat for the jack stands ' + sag.toFixed(1) + ' mm proud of the side (the side curves there); a straighter part of the side makes a smaller bump.');
       if (!reason) {
         if (zc > zcMax) { zc = zcMax; notes.push('The jack is lowered to ' + zc.toFixed(1) + ' mm (from ' + zcWant.toFixed(1) + '): the seat has to stay ' + (lip + 0.8).toFixed(1) + ' mm under the shelf.'); }
         if (zc < zcMin) { zc = zcMin; notes.push('The jack is raised to ' + zc.toFixed(1) + ' mm (from ' + zcWant.toFixed(1) + '): the seat has to clear the floor.'); }

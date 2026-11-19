@@ -1206,6 +1206,176 @@ function checkTabs(r, p, tag) {
   console.log(`Body W ok: Perforated gradient on ${B.STYLE_KEYS.length} bodies x ${nAll / B.STYLE_KEYS.length} settings (${nHoles} holes): margins from the shelf / block / notch / screws, >= 1.6 mm web, min / max sizes, region / grid / falloff / spacing / custom patch, kerf shrink, circles in SVG / DXF / PDF`);
 }
 
+// === Body X: the Jack holder (a quarter-turn bayonet seat in the side wall + the printable cup) ===
+{
+  const J = require('./jack.js');
+  const nPlain = B.build(P('parlor')), nOff = B.build(P('parlor', { jackHolder: false }));
+  assert.ok(nPlain.body.length === nOff.body.length && nPlain.body.every((v, i) => v === nOff.body[i]), 'X: the holder is off by default and "off" leaves the mesh unchanged');
+  B.STYLE_KEYS.forEach(k => assert.strictEqual(B.styleParams(k).jackHolder || false, false, `X: ${k} defaults to no jack holder`));
+  assert.strictEqual(B.build(P('t-style')).meta.jack.on, false, 'X: T-Style off by default');
+
+  // does the body have material at (x, y, z)? (the slab stack)
+  const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
+  // the jack frame: u across (right seen from outside), v up, d in from the flat
+  const toBody = (j, u, v, d) => [j.flatX - j.towardX * d, j.yMm + j.towardX * u, j.holeCentreZ + v];
+
+  const cases = {
+    't-style': P('t-style', { jackHolder: true }),
+    't-style-lefty': P('t-style', { jackHolder: true, leftHanded: true }),
+    't-style-bass': P('t-style', { jackHolder: true, jackSide: 'bass' }),
+    'parlor': P('parlor', { jackHolder: true }),
+    'small-dread-bass': P('small-dread', { jackHolder: true, jackSide: 'bass' }),
+    'round-low': P('round', { jackHolder: true, jackHeightMm: 17 }),
+    'cigar-box-pos': P('cigar-box', { jackHolder: true, jackYPct: 40, jackHeightMm: 22 }),
+    'license-plate-nobraces': P('license-plate', { jackHolder: true, ladderBraces: false, neckBlockRibs: true }),
+    'parlor-access-ribs': P('parlor', { jackHolder: true, accessPanel: true, neckBlockRibs: true })
+  };
+  let nBuilt = 0, worstHole = 0;
+  Object.keys(cases).forEach(name => {
+    const p = cases[name], r = build('jack-' + name, p), m = r.meta, j = m.jack, tag = `X: ${name}`;
+    nBuilt++;
+    assert.ok(j.on, `${tag}: the holder is on (${j.reason || ''})`);
+    assert.strictEqual(edgeErrors(r.body), 0, `${tag}: watertight`);
+    assert.strictEqual(outerShells(r.body), 1, `${tag}: one piece`);
+    assert.strictEqual(innerShells(r.body), 0, `${tag}: no inner cells`);
+    const bad = minusScrewCrescents(r, overhangs(r.slabs.levels, r.slabs.body, B.STEP_MM)).filter(b => !m.neckScrews.wells || Math.abs(b.z - m.neckScrews.wellTopZ) > 1e-3);
+    assert.strictEqual(bad.length, 0, `${tag}: support-free (${JSON.stringify(bad.map(b => [b.z, b.area]))})`);
+    const d = j.design, zc = j.holeCentreZ, sg = j.towardX;
+    // the side: treble = +x for a right-handed body, mirrored when left-handed
+    const wantSg = (p.jackSide === 'bass' ? -1 : 1) * (p.leftHanded ? -1 : 1);
+    assert.strictEqual(sg, wantSg, `${tag}: side`);
+    // the flat: flange-wide, nothing printed beyond it at the jack
+    assert.ok(j.flatWidthMm >= p.jackFlangeMm || (j.flatWidthMm > 26 && !p.jackFlangeMm), `${tag}: flat wider than the flange`);
+    for (const u of [-13, -6, 0, 6, 13]) {
+      const [x0, y0] = toBody(j, u, 0, -0.3);
+      assert.ok(!solid(r, x0, y0, zc + 0.2), `${tag}: nothing outside the flat at u=${u}`);
+      const [x1, y1] = toBody(j, u, 0, 0.3);
+      if (Math.abs(u) > d.rb) assert.ok(solid(r, x1, y1, zc + 0.2), `${tag}: flat seated by wall at u=${u}`);
+    }
+    // the hole is on size: the bore edge (at the 0 / 180 degree sides, depth 1 mm)
+    for (const s of [-1, 1]) {
+      const rIn = d.rb - 0.04, rOut = d.rb + 0.04;
+      const [xi, yi, zi] = toBody(j, s * rIn, 0, 1), [xo, yo] = toBody(j, s * rOut, 0, 1);
+      assert.ok(!solid(r, xi, yi, zi), `${tag}: bore open to ${rIn.toFixed(2)} mm`);
+      assert.ok(solid(r, xo, yo, zi), `${tag}: bore shut beyond ${rOut.toFixed(2)} mm`);
+    }
+    worstHole = Math.max(worstHole, Math.abs(2 * d.rb - (p.jackBarrelMm || 21.5) - 2 * (p.jackFitMm || 0.2)));
+    // heights: seat above the floor, under the shelf lip; the boss runs from the floor to the lip
+    assert.ok(j.seatBottomZ >= p.floorMm + 1.5 - 1e-6 || p.floorMm === undefined, `${tag}: seat clears the floor`);
+    assert.ok(j.seatTopZ <= j.boss.topZ - 0.8 + 1e-6, `${tag}: seat roof ${j.seatTopZ.toFixed(1)} under the boss top ${j.boss.topZ.toFixed(1)} by 0.8 mm`);
+    assert.ok(j.boss.topZ <= m.shelf.taperBottomZ + 100 && j.boss.topZ < m.topPanel.z0 - m.shelf.lipMm + 1e-6, `${tag}: boss stops a lip's depth under the shelf`);
+    const bx = j.boss.footprint[0].reduce((a, q) => a + q[0], 0) / j.boss.footprint[0].length, by = j.boss.footprint[0].reduce((a, q) => a + q[1], 0) / j.boss.footprint[0].length;
+    const [qx, qy] = toBody(j, d.wBoss - 1, 0, d.dBoss - 0.8);
+    assert.ok(solid(r, qx, qy, j.boss.topZ - 0.4) && !solid(r, qx, qy, j.boss.topZ + 0.4), `${tag}: boss top face at ${j.boss.topZ.toFixed(1)} mm`);
+    assert.ok(solid(r, qx, qy, 1.0), `${tag}: boss tied into the floor`);
+    // the boss is inside the outline: its whole footprint lies in the first slab (the outline)
+    const outline = r.slabs.body[0];
+    assert.ok(area(clip(ClipperLib.ClipType.ctDifference, j.boss.footprint.map(pp => pp.map(q => ({ X: Math.round(q[0] * S), Y: Math.round(q[1] * S) }))), grow(outline, 0.01))) < 0.01, `${tag}: boss inside the outline`);
+    // ladder braces and tabs keep clear of the boss
+    const zB = p.floorMm !== undefined ? p.floorMm + 1 : 4, zs = [zB, zB + 2];
+    const bossC = j.boss.footprint.map(pp => pp.map(q => ({ X: Math.round(q[0] * S), Y: Math.round(q[1] * S) })));
+    const wallIn = grow(outline, -(p.wallMm || 3) - 0.05);
+    zs.forEach(z => {
+      const k = r.slabs.levels.findIndex((lv, i) => lv / S <= z + 1e-9 && r.slabs.levels[i + 1] / S > z);
+      const ring = clip(ClipperLib.ClipType.ctDifference, grow(bossC, 2.7), grow(bossC, 0.05));
+      const stray = clip(ClipperLib.ClipType.ctIntersection, clip(ClipperLib.ClipType.ctIntersection, r.slabs.body[k], ring), wallIn);
+      assert.ok(area(stray) < 0.05, `${tag}: no brace or rib within 2.7 mm of the boss at z=${z} (${area(stray).toFixed(2)} mm2)`);
+    });
+    if (m.screwTop) m.screwTop.screws.forEach(sc => {
+      const pt = { X: Math.round(sc.x * S), Y: Math.round(sc.y * S) };
+      const near = grow(bossC, m.screwTop.bossMm / 2 + 1);
+      assert.ok(!near.some(pp => ClipperLib.Clipper.PointInPolygon(pt, pp) !== 0), `${tag}: screw tab clear of the boss`);
+    });
+    assert.ok(j.numbers.pullOutN > 100, `${tag}: lock holds ${j.numbers.pullOutN.toFixed(0)} N`);
+  });
+  // left-handed mirrors the T-Style
+  { const a = build('jack-t-style', cases['t-style']).meta.jack, b = build('jack-t-style-lefty', cases['t-style-lefty']).meta.jack;
+    approx(b.flatX, -a.flatX, 0.02, 'X: lefty flat mirrors'); approx(b.yMm, a.yMm, 0.02, 'X: lefty same station');
+    // T-Style: the widest point of the treble side, near 78 mm from the tail, hole centre 19.5 mm up
+    approx(a.yMm, 78, 6, 'X: T-Style default station near 78 mm'); approx(a.holeCentreZ, 19.5, 1e-9, 'X: T-Style default height');
+    assert.strictEqual(a.side, 'treble', 'X: treble'); assert.ok(a.autoPosition, 'X: auto position'); }
+  // parlor: the flat is a chord of the curved side (sagitta over the flange width), not a skew cut
+  { const j = build('jack-parlor', cases.parlor).meta.jack; assert.ok(j.flatSagMm > 1 && j.flatSagMm < 4, `X: parlor flat sagitta ${j.flatSagMm.toFixed(2)} mm`); }
+  // height: too high is lowered under the shelf lip, too low raised off the floor, both with a warning
+  { const hi = B.build(P('round', { jackHolder: true, jackHeightMm: 80 }));
+    assert.ok(hi.meta.jack.on && hi.meta.jack.holeCentreZ < 80 && hi.warnings.some(w => /lowered/.test(w)), 'X: height clamped from above with a warning');
+    const lo = B.build(P('round', { jackHolder: true, jackHeightMm: 3 }));
+    assert.ok(lo.meta.jack.on && lo.meta.jack.holeCentreZ > 3 && lo.warnings.some(w => /raised/.test(w)), 'X: height clamped from below with a warning');
+    assert.strictEqual(edgeErrors(hi.body) + edgeErrors(lo.body), 0, 'X: clamped builds watertight'); }
+  // impossible spots are left out with a warning, never a broken mesh
+  { const bad = B.build(P('t-style', { jackHolder: true, jackYPct: 8 }));
+    assert.strictEqual(bad.meta.jack.on, false, 'X: a jack on a sharply curved tail is left out');
+    assert.ok(bad.warnings.some(w => /jack holder is left out/i.test(w)) && edgeErrors(bad.body) === 0, 'X: ... with a warning');
+    const nb = B.build(P('t-style', { jackHolder: true, jackSide: 'bass', jackYPct: 70 }));
+    assert.strictEqual(edgeErrors(nb.body), 0, 'X: near the neck block: clean either way'); }
+
+  // ---- the cup
+  const cupDefault = B.buildJackCup({});
+  const cm = cupDefault.meta;
+  assert.strictEqual(edgeErrors(cupDefault.tris), 0, 'X: cup watertight');
+  assert.strictEqual(outerShells(cupDefault.tris), 1, 'X: cup one piece'); assert.strictEqual(innerShells(cupDefault.tris), 0, 'X: cup no inner cells');
+  assert.ok(signedVolume(cupDefault.tris) / 1000 > 2.2 && signedVolume(cupDefault.tris) / 1000 < 2.6, `X: cup volume ${cm.volumeCm3.toFixed(2)} cm3 (his model 2.34)`);
+  assert.deepStrictEqual([cm.flangeMm, cm.flangeThickMm, cm.barrelMm, cm.barrelLenMm, cm.holeMm, cm.hexMm, cm.hexDepthMm], [26, 2, 21.5, 8.5, 9.7, 13, 3], 'X: his cup sizes');
+  const cupBad = overhangs(cupDefault.levels, cupDefault.regions, B.STEP_MM);
+  assert.ok(cupBad.length === cm.bridges.length && cupBad.every((b, i) => Math.abs(b.z - cm.bridges[i].z) < 0.05), `X: the flat cup has only its documented nut-seat bridge (${JSON.stringify(cupBad.map(b => [b.z, b.area]))})`);
+  const cone = B.buildJackCup({ jackNutSeat: 'cone' });
+  assert.strictEqual(edgeErrors(cone.tris), 0, 'X: cone cup watertight');
+  assert.strictEqual(overhangs(cone.levels, cone.regions, B.STEP_MM).length, 0, 'X: the cone-seat cup is fully support-free');
+  assert.ok(cone.meta.bridges.length === 0 && cone.meta.heightMm > cm.heightMm, 'X: cone cup longer, no bridge');
+  [{ jackHoleMm: 8, jackHexMm: 11 }, { jackFlangeMm: 24, jackBarrelMm: 20 }, { jackBarrelLenMm: 12, jackDetentMm: 0 }, { jackFitMm: 0.35, jackNutSeat: 'cone', jackHexMm: 15 }].forEach((q, i) => {
+    const c = B.buildJackCup(q); assert.strictEqual(edgeErrors(c.tris), 0, `X: cup variant ${i} watertight`);
+    const cb = overhangs(c.levels, c.regions, B.STEP_MM); assert.ok(cb.length === c.meta.bridges.length, `X: cup variant ${i} only documented bridges`);
+  });
+
+  // ---- fit simulation: the cup in the body's seat. Cup surface samples (u, v, d: d = 0 at the flat) turned and slid through the real body mesh stack.
+  {
+    const r = build('jack-t-style', cases['t-style']), j = r.meta.jack, ft = cm.flangeThickMm;
+    const cupAt = (reg, lv, X, Y, Zh) => {
+      let k = -1; for (let i = 0; i + 1 < lv.length; i++) if (Zh * S >= lv[i] && Zh * S < lv[i + 1]) { k = i; break; }
+      if (k < 0) return false;
+      const pt = { X: Math.round(X * S), Y: Math.round(Y * S) }; let w = 0;
+      reg[k].forEach(pp => { if (ClipperLib.Clipper.PointInPolygon(pt, pp) !== 0) w += ClipperLib.Clipper.Area(pp) > 0 ? 1 : -1; });
+      return w > 0;
+    };
+    // surface samples: cup points (above the flange) with an empty neighbour in the plane or above/below
+    const samples = [], h0 = ft + 0.2, h1 = cm.heightMm - 0.1, st = 0.5;
+    for (let h = h0; h < h1; h += 0.4) for (let X = -13.2; X <= 13.2; X += st) for (let Y = -13.2; Y <= 13.2; Y += st) {
+      if (!cupAt(cupDefault.regions, cupDefault.levels, X, Y, h)) continue;
+      const edge = [[st, 0], [-st, 0], [0, st], [0, -st]].some(([a, b]) => !cupAt(cupDefault.regions, cupDefault.levels, X + a, Y + b, h)) ||
+        !cupAt(cupDefault.regions, cupDefault.levels, X, Y, h + 0.4) || !cupAt(cupDefault.regions, cupDefault.levels, X, Y, h - 0.4);
+      if (edge) samples.push([X, -Y, h - ft]);     // cup STL (X, Y, Z) = (u, -v, h): back to u, v, d
+    }
+    assert.ok(samples.length > 500, `X: ${samples.length} cup surface samples`);
+    const hits = (thetaDeg, s) => {            // theta: clockwise turn (seen from outside); s: how far the cup is pulled out
+      const th = thetaDeg * Math.PI / 180, c = Math.cos(th), sn = Math.sin(th); let n = 0;
+      for (const [u0, v0, d0] of samples) {
+        const u = u0 * c + v0 * sn, v = -u0 * sn + v0 * c, [x, y, z] = toBody(j, u, v, d0 - s);
+        if (solid(r, x, y, z)) n++;
+      }
+      return n;
+    };
+    // 1. straight in with the lugs in the entry slots: free at every depth
+    for (const s of [0, 0.5, 2, 5, 12]) assert.strictEqual(hits(0, s), 0, `X: fit: lugs in the slots, ${s} mm out: free`);
+    // 2. the quarter turn, clockwise: free all the way except over the detent bump (and only there)
+    let free = 0, blocked = [];
+    for (let a = 0; a <= 90; a += 3) { const h = hits(a, 0); if (h === 0) free++; else blocked.push(a); }
+    assert.ok(blocked.every(a => a >= 45), `X: fit: the turn is free until the detent bump (blocked at ${blocked.join(', ')})`);
+    assert.ok(blocked.length <= 8, `X: fit: the bump is a short ramp (${blocked.length} of 31 steps)`);
+    // 3. locked: the lugs sit behind the lip: pulling out is blocked at once, turning back is allowed
+    for (const s of [0.5, 1, 3, 8]) assert.ok(hits(90, s) > 0, `X: fit: locked, ${s} mm out: held`);
+    assert.ok(hits(60, 1) > 0, 'X: fit: held from 60 degrees on');
+    assert.strictEqual(hits(90, 0), 0, 'X: fit: locked and seated: no collision (the bump rides on the barrel ring, not the lug)');
+    // 4. the wrong way: counter-clockwise runs straight into the slot walls
+    assert.ok(hits(-12, 0) > 0, 'X: fit: the wrong way is stopped by the slot wall');
+    // 5. no detent: free everywhere
+    const nd = B.build(P('t-style', { jackHolder: true, jackDetentMm: 0 }));
+    assert.strictEqual(nd.meta.jack.design.bump, null, 'X: no bump with detent 0');
+    console.log(`  X fit: ${samples.length} samples; turn free for ${free}/31 steps, blocked at ${blocked.join(', ') || 'none'}`);
+  }
+  console.log(`Body X ok: Jack holder, ${nBuilt} bodies (T-Style right / left / bass, parlor, small dread, round, cigar box, license plate; braces on / off, ribs, access panel): off by default and unchanged, on = watertight, support-free, flat seats the flange, hole on size, boss inside the outline from the floor to under the shelf, braces and tabs clear, heights clamped, bad spots left out with a warning; cup watertight with only its documented bridge (cone seat none); the cup turned and pulled through the real seat: slots free, quarter turn, held when locked, wrong way blocked`);
+}
+
+
 // === Body K: random shapes stay watertight ==================================
 {
   let seed = 20261113;
