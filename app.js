@@ -457,8 +457,9 @@
       // mouse notch is ~15%. Max 64x shows ~8 mm across the view, close
       // enough to inspect the edge round-over and fret ends. The view is
       // orthographic, so there is no near plane to clip through.
-      var dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
-      var step = clamp(Math.pow(1.0015, -dy), 0.8, 1.25);
+      var dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+      // a trackpad pinch (wheel with ctrlKey) is 2.5x as sensitive as a scroll
+      var step = e.ctrlKey ? clamp(Math.pow(1.0015, -dy * 2.5), 0.7, 1 / 0.7) : clamp(Math.pow(1.0015, -dy), 0.8, 1.25);
       var newZoom = clamp(zoom * step, MIN_ZOOM, MAX_ZOOM);
       var r = newZoom / zoom;
       if (r !== 1) {

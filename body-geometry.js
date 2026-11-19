@@ -85,7 +85,8 @@
     neckScrewMode: 'plate',  // 'plate' (back plate on the back face) or 'wells' (washers / ferrules)
     neckScrewSpanXIn: 0.875, // hole spacing across the neck
     neckScrewSpanYIn: 1.75,  // hole spacing along the neck
-    neckScrewHoleMm: 4.6,    // clearance for a #8 wood screw
+    neckScrewSize: '#10',    // neck screw: '#10' (default) or '#8'; sets the clearance hole unless neckScrewHoleMm overrides it
+    neckScrewHoleMm: 0,      // clearance hole, mm; 0 = from the screw size (5.2 for #10, 4.6 for #8); a number overrides it (shown as custom)
     wellDiameterMm: 16.0,
     wellFloorMm: 25.4,       // printed block kept between the wells and the pocket floor
     plateThicknessMm: 3.0,
@@ -114,9 +115,11 @@
     topScrewHead: 'pan',     // 'pan' (clearance hole + head circle marked) or 'flat' (countersunk)
     tabBossMm: 11.0,         // screw tab boss diameter: room to re-drill #4 -> #6 -> #8
     tabDepthMm: 12.0,        // full-size tab below the glue surface, before its 45-degree underside
-    bedMm: 327.66,           // 12.9"
-    bedMarginMm: 5.0,        // the body must be this much shorter / narrower than the bed
+    bedMm: 305,              // the print bed: Bambu H2C, RIGHT nozzle, 305 x 320 mm (bambulab.com/en/h2c/specs): X, across the printer
+    bedWidthMm: 320,         // ... and Y, front to back (0 = a square bed of bedMm). The body's long side always lies along the longer one
+    bedMarginMm: 2.0,        // TOTAL margin per axis: the body must be this much shorter / narrower than the bed (2 mm = 1 mm each side; the H2C presets use 2, the 12.9 in square preset 5)
     fitBed: true,            // scale the outline (only) down to fit the bed
+    outlineScalePct: 100,    // start from this % of the outline's own size (100 = true size; the 12.9 in T-Style drawing); "fit the bed" then only shrinks further if needed
     leftHanded: false        // mirror asymmetric outlines (cutaway on the other side)
   };
 
@@ -126,6 +129,14 @@
     '#4': { pilotMm: 2.3, clearanceMm: 3.2, panHeadMm: 5.6, flatHeadMm: 5.7, lengthIn: 0.5 },
     '#6': { pilotMm: 2.8, clearanceMm: 3.8, panHeadMm: 6.9, flatHeadMm: 7.1, lengthIn: 0.5 },
     '#8': { pilotMm: 3.3, clearanceMm: 4.5, panHeadMm: 8.2, flatHeadMm: 8.4, lengthIn: 0.625 }
+  };
+
+  // Neck screws (wood screws through the back, into the neck heel): the shank
+  // diameter, the clearance hole that lets it slide without binding, and the
+  // washer that goes under the head in the wells.
+  var NECK_SCREWS = {
+    '#8':  { shankMm: 4.17, holeMm: 4.6, washerMm: 1.5 },
+    '#10': { shankMm: 4.83, holeMm: 5.2, washerMm: 1.6 }
   };
 
   // Body style presets (generic names). Values not listed keep defaults.
@@ -157,13 +168,14 @@
       values: { shape: 'box', lengthIn: 12.0, widthIn: 6.0, cornerRadiusIn: 0.25, depthIn: 2.5 }
     },
     // Single-cutaway slab body: Mike's t-style-body-outline.svg (path
-    // cls-1), uniformly scaled to 12.9" long (10.52" wide) = the whole bed.
-    // The bed margin does not fit beside that, and the outline is the
-    // spec, so this style does not scale to fit (fitBed false): the build
-    // warns instead, with the real numbers and the options.
+    // cls-1), uniformly scaled to 12.9" long (10.52" wide) at 100%. That is
+    // the whole of a 12.9" bed, so on the default print bed (H2C, right
+    // nozzle, 305 x 320 mm, less the 2 mm total margin = 303 x 318 mm, body
+    // length along the 320 mm side) it is scaled uniformly to fit, about 97.1%. The pocket (2.75 x 1.5 in), wall, shelf
+    // and holes stay true size; "100%" stays selectable (outlineScalePct 100, fitBed false).
     't-style': {
       label: 'T-Style',
-      values: { shape: 'tstyle', lengthIn: 12.9, widthIn: 10.52, depthIn: 1.85, fitBed: false }
+      values: { shape: 'tstyle', lengthIn: 12.9, widthIn: 10.52, depthIn: 1.85 }
     }
   };
   var STYLE_KEYS = ['parlor', 'small-dread', 'round', 'cigar-box', 'license-plate', 't-style'];
@@ -1051,22 +1063,28 @@
     p.topFitMm = clamp(p.topFitMm, 0, 1.5);
 
     // ---- outline, scaled (outline only) to fit the bed
-    var bedLimit = p.bedMm - p.bedMarginMm;
+    var bedA = Math.max(p.bedMm, p.bedWidthMm > 0 ? p.bedWidthMm : p.bedMm), bedB = Math.min(p.bedMm, p.bedWidthMm > 0 ? p.bedWidthMm : p.bedMm);
+    var bedLimit = bedA - p.bedMarginMm, bedLimitB = bedB - p.bedMarginMm;
+    // the longer side of the body lies along the longer side of the bed
+    function fitFactor(sz) { return Math.min(bedLimit / Math.max(sz[0], sz[1]), bedLimitB / Math.min(sz[0], sz[1])); }
     var scale = 1, sh = shapeOf(p), pts = outlinePoints(sh), size = outlineSize(pts);
     var natural = size.slice();
+    var pct = clamp(isFinite(+p.outlineScalePct) && +p.outlineScalePct > 0 ? +p.outlineScalePct : 100, 20, 150) / 100;
+    if (Math.abs(pct - 1) > 1e-9) { scale = pct; sh = shapeOf(scaledParams(p, scale)); pts = outlinePoints(sh); size = outlineSize(pts); }
     if (p.fitBed) {
-      for (var it = 0; it < 8 && Math.max(size[0], size[1]) > bedLimit; it++) {
-        scale *= bedLimit / Math.max(size[0], size[1]) * (1 - 1e-6);
+      for (var it = 0; it < 8 && fitFactor(size) < 1; it++) {
+        scale *= fitFactor(size) * (1 - 1e-6);
         sh = shapeOf(scaledParams(p, scale)); pts = outlinePoints(sh); size = outlineSize(pts);
       }
     }
-    var fitsBed = Math.max(size[0], size[1]) <= bedLimit + 1e-6;
+    var fitsBed = Math.max(size[0], size[1]) <= bedLimit + 1e-6 && Math.min(size[0], size[1]) <= bedLimitB + 1e-6;
     if (!fitsBed) {
-      var needMm = Math.max(size[0], size[1]) + p.bedMarginMm;
-      warnings.push('The body (' + (size[1] / IN).toFixed(2) + '″ × ' + (size[0] / IN).toFixed(2) + '″, ' + size[1].toFixed(1) + ' × ' + size[0].toFixed(1) + ' mm) does not fit the ' +
-        (p.bedMm / IN).toFixed(2) + '″ (' + p.bedMm.toFixed(1) + ' mm) bed with a ' + p.bedMarginMm + ' mm margin: it needs ' + needMm.toFixed(1) + ' mm.' +
-        (p.fitBed ? '' : ' Options: set the bed margin to ' + Math.max(0, p.bedMm - Math.max(size[0], size[1])).toFixed(1) + ' mm or less (it then fits the bed, with no brim room), print on a bigger bed, or turn on "scale to fit the bed" (outline ' +
-          (100 * bedLimit / Math.max(size[0], size[1])).toFixed(1) + '%, ' + (size[1] * bedLimit / Math.max(size[0], size[1]) / IN).toFixed(2) + '″ long).'));
+      var bedTxt = bedA === bedB ? (bedA / IN).toFixed(2) + '″ (' + bedA.toFixed(1) + ' mm)' : bedA.toFixed(0) + ' × ' + bedB.toFixed(0) + ' mm';
+      var okMargin = Math.max(0, Math.min(bedA - Math.max(size[0], size[1]), bedB - Math.min(size[0], size[1])));
+      warnings.push('The body (' + (size[1] / IN).toFixed(2) + '″ × ' + (size[0] / IN).toFixed(2) + '″, ' + size[1].toFixed(1) + ' × ' + size[0].toFixed(1) + ' mm) does not fit the ' + bedTxt +
+        ' bed with a ' + p.bedMarginMm + ' mm margin: it needs ' + (Math.max(size[0], size[1]) + p.bedMarginMm).toFixed(1) + ' × ' + (Math.min(size[0], size[1]) + p.bedMarginMm).toFixed(1) + ' mm.' +
+        (p.fitBed ? '' : ' Options: set the bed margin to ' + okMargin.toFixed(1) + ' mm or less (it then fits the bed, with no brim room), print on a bigger bed, or set the outline size to "fit the bed" (' +
+          (100 * scale * fitFactor(size)).toFixed(1) + '% of the drawing, ' + (size[1] * fitFactor(size) / IN).toFixed(2) + '″ long).'));
     }
     var L = sh.L;
 
@@ -1097,7 +1115,10 @@
     var xs = ph + tw;                       // outer face of the shell's side walls
     var prO = pr > 0 ? pr + tw : 0;         // radius of the shell's outer corners
     if (yS0 < L * 0.4) warnings.push('The neck block reaches past 60% of the body length; check the pocket length.');
-    var sxs = p.neckScrewSpanXIn * IN / 2, sys = p.neckScrewSpanYIn * IN / 2, yc = L - pl / 2, hr = p.neckScrewHoleMm / 2;
+    var nsz = NECK_SCREWS[p.neckScrewSize] ? p.neckScrewSize : '#10', nsd = NECK_SCREWS[nsz];
+    var neckHoleMm = isFinite(+p.neckScrewHoleMm) && +p.neckScrewHoleMm > 0 ? clamp(+p.neckScrewHoleMm, 2, 12) : nsd.holeMm;
+    var neckSizeLabel = Math.abs(neckHoleMm - nsd.holeMm) < 0.005 ? nsz : 'custom';
+    var sxs = p.neckScrewSpanXIn * IN / 2, sys = p.neckScrewSpanYIn * IN / 2, yc = L - pl / 2, hr = neckHoleMm / 2;
     var holes = [[-sxs, yc - sys], [sxs, yc - sys], [-sxs, yc + sys], [sxs, yc + sys]];
     if (sxs + hr > ph - 1 || sys + hr > pl / 2 - 1) warnings.push('The neck screw holes come within 1 mm of the pocket walls; tighten the hole spacing.');
     var wells = p.neckScrewMode === 'wells', zWell = zF - p.wellFloorMm;
@@ -1106,6 +1127,7 @@
         p.wellFloorMm + ' mm of it); using a back plate instead.');
       wells = false;
     }
+    if (neckHoleMm < nsd.shankMm + 0.2 && neckSizeLabel === 'custom') warnings.push('The neck screw clearance hole (' + neckHoleMm.toFixed(1) + ' mm) is barely bigger than a ' + nsz + ' shank (' + nsd.shankMm + ' mm); the screw may bind.');
     if (wells && 2 * sxs < p.wellDiameterMm + 1) warnings.push('The screw wells overlap across the neck; use a smaller well or wider hole spacing.');
 
     // ---- 2D regions (microns). Curves are presplit at every straight
@@ -1648,15 +1670,16 @@
     var glueW = sw - p.topFitMm;
 
     // ---- neck screws
-    var stackMm = wells ? { washerMm: 1.5, blockMm: p.wellFloorMm, biteMm: p.screwBiteMm }
+    var stackMm = wells ? { washerMm: nsd.washerMm, blockMm: p.wellFloorMm, biteMm: p.screwBiteMm }
       : { plateMm: p.plateThicknessMm, blockMm: zF, biteMm: p.screwBiteMm };
     var screwMm = (stackMm.washerMm || 0) + (stackMm.plateMm || 0) + stackMm.blockMm + stackMm.biteMm;
     var screwIn = screwLengthIn(screwMm);
 
     var meta = {
       style: p.style, shape: sh.kind, leftHanded: !!p.leftHanded, lengthMm: size[1], widthMm: size[0], depthMm: D, L: L,
-      naturalLengthMm: natural[1], naturalWidthMm: natural[0], outlineScale: scale, scaled: scale < 1 - 1e-9,
-      bedMm: p.bedMm, bedMarginMm: p.bedMarginMm, bedLimitMm: bedLimit, fitsBed: fitsBed,
+      naturalLengthMm: natural[1], naturalWidthMm: natural[0], outlineScale: scale, scaled: Math.abs(scale - 1) > 1e-9,
+      bedMm: bedA, bedWidthMm: bedB, bedMarginMm: p.bedMarginMm, bedLimitMm: bedLimit, bedLimitWidthMm: bedLimitB, fitsBed: fitsBed,
+      bedOrientation: { lengthAlongMm: bedA, widthAlongMm: bedB, printerAxis: p.bedWidthMm > p.bedMm ? 'Y' : 'X', note: 'print with the body\'s length along the bed\'s ' + bedA.toFixed(0) + ' mm side (the longer one)' + (p.bedWidthMm > p.bedMm ? ' (the printer\'s front-to-back Y axis)' : '') },
       wallMm: p.wallMm, floorMm: p.floorMm,
       shelf: { zTop: zShelf, dropMm: t + al, allowanceMm: al, widthMm: sw, glueWidthMm: glueW, lipMm: lip,
         taperBottomZ: zTaper0, taperHeightMm: sw, taperDeg: 45, steps: nT, stepMm: hT, thicknessAtWallMm: lip + sw },
@@ -1683,7 +1706,7 @@
         lengthIn: tScrew.lengthIn, bossMm: 2 * tabR, holeCentreInMm: tabC, holeDepthMm: tabHole, tabDepthMm: tabDepth, tabBottomZ: tabBottom,
         padsMm: tabShapes.length ? pathsToMm(tabShapes[0]) : [], outerMm: pathsToMm(O), minRimMm: tabOuterWall,
         sizes: TOP_SCREWS } : null,
-      neckScrews: { holes: holes.map(function (h) { return { x: h[0], y: h[1] }; }), holeMm: p.neckScrewHoleMm, wells: wells,
+      neckScrews: { holes: holes.map(function (h) { return { x: h[0], y: h[1] }; }), holeMm: neckHoleMm, size: neckSizeLabel, selectedSize: nsz, shankMm: nsd.shankMm, standardHoleMm: nsd.holeMm, wells: wells,
         wellTopZ: wells ? zWell : null, wellDiameterMm: p.wellDiameterMm, stack: stackMm, lengthMm: screwMm, lengthIn: screwIn,
         note: wells ? 'Washers or ferrules sit at the top of each well, ' + p.wellFloorMm + ' mm of block under the pocket floor.'
           : 'The plate goes on the back face; the screws pass the ' + p.floorMm + ' mm floor and the solid block (' + zF.toFixed(1) + ' mm in all).' },
@@ -1803,7 +1826,7 @@
 
 
   var api = {
-    IN: IN, DEFAULTS: DEFAULTS, TOP_SCREWS: TOP_SCREWS, STYLES: STYLES, STYLE_KEYS: STYLE_KEYS, STYLE_FIELDS: STYLE_FIELDS,
+    IN: IN, DEFAULTS: DEFAULTS, TOP_SCREWS: TOP_SCREWS, NECK_SCREWS: NECK_SCREWS, STYLES: STYLES, STYLE_KEYS: STYLE_KEYS, STYLE_FIELDS: STYLE_FIELDS,
     BLOCK_WALL_MM: BLOCK_WALL_MM, TAB_FILLET_MM: TAB_FILLET_MM, TAB_OUTER_WALL_MM: TAB_OUTER_WALL_MM, STEP_MM: STEP, WALL_MIN_MM: WALL_MIN, FLOOR_MIN_MM: FLOOR_MIN_MM, OUTLINE_KEYS: OUTLINE_KEYS,
     styleParams: styleParams, matchStyle: matchStyle, withDefaults: withDefaults,
     shapeOf: shapeOf, halfWidth: halfWidth, outlinePoints: outlinePoints, tstyleProportions: tstyleProportions, flipZ: flipZ,

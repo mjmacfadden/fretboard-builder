@@ -2,8 +2,8 @@
  * preview.js — the fretboard builder's dependency-free canvas 3D
  * preview, packaged for reuse (used by the body builder page).
  * Same controls: drag to orbit (all the way under), right-drag or
- * shift-drag to pan, scroll to zoom (0.5x to 64x, toward the cursor),
- * double-click to reset the view.
+ * shift-drag to pan, scroll to zoom (0.5x to 64x, toward the cursor;
+ * a trackpad pinch is 2.5x as sensitive), double-click or the home button to reset the view.
  *
  * Drawn with WebGL and a depth buffer when the browser has it (exact
  * hidden-surface removal: thin walls and long rim faces never show
@@ -19,13 +19,24 @@
 
   function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
 
+  // Wheel -> zoom factor (pure, unit-tested). A mouse notch is ~15% (clamped to
+  // 0.8..1.25 so one notch can never jump). A trackpad pinch arrives as wheel
+  // events with ctrlKey set and small deltas: it is PINCH_GAIN times as sensitive
+  // (clamped to 0.7..1.43 per event). deltaMode 1 = lines, 2 = pages, 0 = pixels.
+  var PINCH_GAIN = 2.5;
+  function wheelZoomFactor(deltaY, deltaMode, ctrlKey) {
+    var d = deltaMode === 1 ? deltaY * 33 : deltaMode === 2 ? deltaY * 400 : deltaY;
+    if (!isFinite(d)) return 1;
+    return ctrlKey ? clamp(Math.pow(1.0015, -d * PINCH_GAIN), 0.7, 1 / 0.7) : clamp(Math.pow(1.0015, -d), 0.8, 1.25);
+  }
+
   function create(container, fallbackEl) {
     var canvas = document.createElement('canvas');
     canvas.style.display = 'block';
     canvas.style.width = '100%';
     canvas.style.height = '100%';
     canvas.style.cursor = 'grab';
-    canvas.title = 'Drag to spin · right-drag to pan · scroll to zoom · double-click to reset';
+    canvas.title = 'Drag to spin · right-drag to pan · scroll or pinch to zoom · double-click to reset';
     container.appendChild(canvas);
     var ctx = null, gl = null;
     var prog = null, glBufs = [], U = {};   // WebGL program, per-layer buffers, locations
@@ -123,6 +134,7 @@
         var dx = max[0] - min[0], dy = max[1] - min[1], dz = max[2] - min[2];
         radius = Math.sqrt(dx * dx + dy * dy + dz * dz) / 2 || 1;
         home = center.slice();
+        if (homeView) homeView = { az: -0.6, el: 0.62, zoom: 1, panX: 0, panY: 0, center: center.slice() };
       }
       sceneSet = true;
       draw();
@@ -365,8 +377,7 @@
       // mouse notch is ~15%. Max 64x shows ~8 mm across the view, close
       // enough to inspect the edge round-over and fret ends. The view is
       // orthographic, so there is no near plane to clip through.
-      var dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
-      var step = clamp(Math.pow(1.0015, -dy), 0.8, 1.25);
+      var step = wheelZoomFactor(e.deltaY, e.deltaMode, e.ctrlKey);
       var newZoom = clamp(zoom * step, MIN_ZOOM, MAX_ZOOM);
       var r = newZoom / zoom;
       if (r !== 1) {
@@ -376,11 +387,31 @@
       }
       draw();
     }, { passive: false });
-    canvas.addEventListener('dblclick', function () {
-      az = -0.6; el = 0.62; zoom = 1; panX = 0; panY = 0;
-      center = home.slice();
+    // The view a tab opens with: the default angle, zoom 1 and the auto-framed centre of
+    // its scene. Captured whenever the scene is framed afresh (setScene without keepView).
+    var homeView = { az: az, el: el, zoom: 1, panX: 0, panY: 0, center: home.slice() };
+    function resetView() {
+      az = homeView.az; el = homeView.el; zoom = homeView.zoom; panX = homeView.panX; panY = homeView.panY;
+      center = homeView.center.slice();
       draw();
-    });
+    }
+    function getView() { return { az: az, el: el, zoom: zoom, panX: panX, panY: panY, center: center.slice() }; }
+    canvas.addEventListener('dblclick', resetView);
+    // a small home button in the corner: back to the opening view
+    if (container.style && !container.style.position) container.style.position = 'relative';
+    var homeBtn = document.createElement('button');
+    homeBtn.type = 'button';
+    homeBtn.className = 'preview-reset';
+    homeBtn.title = 'Reset view';
+    homeBtn.setAttribute('aria-label', 'Reset view');
+    homeBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M3 11.5 12 4l9 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.5 10v9.5h4.5v-6h4v6h4.5V10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    homeBtn.style.cssText = 'position:absolute;top:8px;right:8px;width:30px;height:30px;padding:0;display:flex;align-items:center;justify-content:center;' +
+      'border:1px solid rgba(90,70,40,.35);border-radius:6px;background:rgba(255,250,238,.82);color:#5a4628;cursor:pointer;opacity:.75;line-height:0';
+    homeBtn.addEventListener('mouseenter', function () { homeBtn.style.opacity = '1'; });
+    homeBtn.addEventListener('mouseleave', function () { homeBtn.style.opacity = '.75'; });
+    homeBtn.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    homeBtn.addEventListener('click', function (e) { e.stopPropagation(); resetView(); });
+    container.appendChild(homeBtn);
     window.addEventListener('resize', resize);
 
     resize();
@@ -394,8 +425,9 @@
       draw();
     }
 
-    return { setScene: setScene, setView: setView, draw: draw, canvas: canvas };
+    return { setScene: setScene, setView: setView, resetView: resetView, getView: getView, draw: draw, canvas: canvas, resetButton: homeBtn };
   }
 
-  global.Preview3D = { create: create };
+  global.Preview3D = { create: create, wheelZoomFactor: wheelZoomFactor, PINCH_GAIN: PINCH_GAIN };
+  if (typeof module !== 'undefined' && module.exports) module.exports = global.Preview3D;
 })(typeof window !== 'undefined' ? window : this);

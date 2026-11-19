@@ -21,9 +21,12 @@
     'accessCornerMm', 'accessPos', 'coverThicknessMm', 'coverFitMm', 'accessRingMm', 'accessRingHeightMm',
     'coverScrews', 'coverScrewHoleMm', 'coverScrewClearMm', 'bedMarginMm', 'braceCount', 'braceWidthMm', 'braceHeightMm',
     'braceEndHeightMm', 'topScrewCount', 'tabBossMm', 'tabDepthMm'];
-  var SELECT_FIELDS = ['pocketCorners', 'neckScrewMode', 'topScrewSize', 'topScrewHead', 'bracePositions'];
-  var CHECK_FIELDS = ['accessPanel', 'fitBed', 'leftHanded', 'neckBlockRibs', 'ladderBraces', 'screwTop', 'pocketOpen'];
+  var SELECT_FIELDS = ['pocketCorners', 'neckScrewMode', 'neckScrewSize', 'topScrewSize', 'topScrewHead', 'bracePositions'];
+  var CHECK_FIELDS = ['accessPanel', 'leftHanded', 'neckBlockRibs', 'ladderBraces', 'screwTop', 'pocketOpen'];
 
+  // print beds, long side × short side, mm (Bambu H2C: bambulab.com/en/h2c/specs)
+  var BED_MARGIN = { 'h2c-right': 2, 'h2c-left': 2, 'h2c-both': 2, 'in129': 5 };
+  var BEDS = { 'h2c-right': [305, 320], 'h2c-left': [325, 320], 'h2c-both': [300, 320], 'in129': [327.66, 327.66] };
   var styleEl = $('style');
   var shape = 'bouts';      // the current outline family (kept when you go Custom)
   var result = null, preview = null, viewMode = 'body', timer = null, tab = 'body';
@@ -56,8 +59,15 @@
     });
     SELECT_FIELDS.forEach(function (k) { p[k] = $(k).value; });
     CHECK_FIELDS.forEach(function (k) { p[k] = $(k).checked; });
-    var bed = parseFloat($('bedIn').value);
-    p.bedMm = (isFinite(bed) ? bed : 12.9) * IN;
+    var bp = BEDS[$('bedPreset').value];
+    if (bp) { p.bedMm = bp[0]; p.bedWidthMm = bp[1]; }
+    else {
+      var bl = parseFloat($('bedLongMm').value), bs = parseFloat($('bedShortMm').value);
+      p.bedMm = isFinite(bl) ? bl : 305; p.bedWidthMm = isFinite(bs) ? bs : 320;
+    }
+    var sm = $('sizeMode').value, sp = parseFloat($('scalePct').value);
+    p.fitBed = sm === 'fit';
+    p.outlineScalePct = sm === 'custom' && isFinite(sp) ? sp : 100;
     return p;
   }
 
@@ -81,7 +91,6 @@
       if (k === 'shape' || v[k] === undefined) return;
       $(k).value = String(v[k]);
     });
-    $('fitBed').checked = v.fitBed !== false;   // the T-Style keeps its 12.9″ length (the build warns if the margin does not fit)
     syncShapeRows();
     if (!quiet) schedule();
   }
@@ -128,9 +137,10 @@
 
     $('size-out').textContent = fmtIn(m.lengthMm) + ' long × ' + fmtIn(m.widthMm) + ' wide × ' + fmtIn(m.depthMm) +
       ' deep (' + m.lengthMm.toFixed(1) + ' × ' + m.widthMm.toFixed(1) + ' × ' + m.depthMm.toFixed(1) + ' mm)';
+    var bedTxt = Math.abs(m.bedMm - m.bedWidthMm) < 0.01 ? fmtIn(m.bedMm) : m.bedMm.toFixed(0) + ' × ' + m.bedWidthMm.toFixed(0) + ' mm';
     $('bed-out').textContent = 'one piece, back face down; ' + (m.fitsBed
-      ? 'fits the ' + fmtIn(m.bedMm) + ' bed with the ' + m.bedMarginMm + ' mm margin' : 'does NOT fit the ' + fmtIn(m.bedMm) + ' bed') +
-      (m.scaled ? ' — outline scaled to ' + (m.outlineScale * 100).toFixed(1) + '% (from ' + fmtIn(m.naturalLengthMm) + ' × ' + fmtIn(m.naturalWidthMm) +
+      ? 'fits the ' + bedTxt + ' bed with the ' + m.bedMarginMm + ' mm total margin (' + (m.bedMarginMm / 2) + ' mm a side; usable ' + m.bedLimitMm.toFixed(0) + ' × ' + m.bedLimitWidthMm.toFixed(0) + ' mm); ' + m.bedOrientation.note : 'does NOT fit the ' + bedTxt + ' bed') +
+      (m.scaled ? ' — outline at ' + (m.outlineScale * 100).toFixed(1) + '% (drawing size ' + fmtIn(m.naturalLengthMm) + ' × ' + fmtIn(m.naturalWidthMm) +
         '); pocket, wall, floor, shelf and screw holes stay true size' : '');
     var sh = m.shelf;
     $('shelf-out').textContent = fmtMm(sh.widthMm) + ' wide (' + fmtMm(sh.glueWidthMm) + ' glue surface), ' + sh.dropMm.toFixed(2) +
@@ -147,7 +157,7 @@
       (nb.neckBrace ? '; one brace across the body at mid-pocket (ladder-brace arc, ' + nb.neckBrace.heightAtShellMm.map(function (h) { return h.toFixed(1); }).join(' / ') + ' mm high at the block)' : '') +
       '; ' + (nb.footprintMm[0] / IN).toFixed(2) + '″ × ' + (nb.footprintMm[1] / IN).toFixed(2) + '″; body ' + m.volume.totalCm3.toFixed(0) + ' cm³ (block ' + m.volume.neckBlockCm3.toFixed(0) + ' cm³). In the slicer: 4+ walls and 30–40% gyroid in the block area.';
     var ns = m.neckScrews, stk = ns.stack;
-    $('screws-out').textContent = '4 × #8 wood screws, ' + ns.lengthIn + '″ long (' + Math.round(stk.biteMm) + ' mm into the neck) ' +
+    $('screws-out').textContent = '4 × ' + (ns.size === 'custom' ? ns.selectedSize + ' wood screws (custom ' + ns.holeMm.toFixed(1) + ' mm hole)' : ns.size + ' wood screws (' + ns.shankMm + ' mm shank, ' + ns.holeMm.toFixed(1) + ' mm clearance hole)') + ', ' + ns.lengthIn + '″ long (' + Math.round(stk.biteMm) + ' mm into the neck) ' +
       (ns.wells ? 'with washers or ferrules in ' + ns.wellDiameterMm + ' mm wells (' + fmtMm(stk.washerMm) + ' washer + ' + fmtMm(stk.blockMm) + ' block)'
         : 'through a back plate (' + fmtMm(stk.plateMm) + ' plate + ' + fmtMm(stk.blockMm) + ' floor and block)') +
       '; ' + p.neckScrewSpanXIn.toFixed(3) + '″ × ' + p.neckScrewSpanYIn.toFixed(3) + '″ hole pattern. ' + ns.note;
@@ -284,9 +294,22 @@
     el.addEventListener('input', function () { styleEl.value = 'custom'; });
   });
   NUM_FIELDS.forEach(function (k) { $(k).addEventListener('input', schedule); });
+  // neck screw size sets the clearance hole; typing a hole size overrides it (the size shows 'custom')
+  var NECK_HOLE = { '#10': 5.2, '#8': 4.6 };
+  $('neckScrewSize').addEventListener('change', function () { if (NECK_HOLE[this.value]) $('neckScrewHoleMm').value = NECK_HOLE[this.value]; });
+  $('neckScrewHoleMm').addEventListener('input', function () {
+    var v = parseFloat(this.value);
+    $('neckScrewSize').value = Math.abs(v - NECK_HOLE['#10']) < 0.005 ? '#10' : Math.abs(v - NECK_HOLE['#8']) < 0.005 ? '#8' : 'custom';
+  });
   SELECT_FIELDS.forEach(function (k) { $(k).addEventListener('change', schedule); });
   CHECK_FIELDS.forEach(function (k) { $(k).addEventListener('change', schedule); });
-  $('bedIn').addEventListener('input', schedule);
+  function bedRows() { $('bed-custom').hidden = $('bedPreset').value !== 'custom'; $('scale-row').hidden = $('sizeMode').value !== 'custom'; }
+  ['bedPreset', 'sizeMode'].forEach(function (k) { $(k).addEventListener('change', function () {
+    if (k === 'bedPreset' && BED_MARGIN[$(k).value] != null) $('bedMarginMm').value = BED_MARGIN[$(k).value]; // each preset has its own margin; it stays editable
+    bedRows(); schedule();
+  }); });
+  ['bedLongMm', 'bedShortMm', 'scalePct'].forEach(function (k) { $(k).addEventListener('input', schedule); });
+  bedRows();
 
   // the body STL is already in print orientation (back face on z = 0)
   $('dl-body').addEventListener('click', function () { if (result) download(STLExport.trianglesToSTL(result.body), result.names.body); });
