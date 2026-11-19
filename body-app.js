@@ -16,12 +16,12 @@
   var NUM_FIELDS = ['lengthIn', 'lowerWidthIn', 'waistWidthIn', 'upperWidthIn', 'widthIn', 'cornerRadiusIn',
     'depthIn', 'lowerPos', 'waistPos', 'upperPos', 'wallMm', 'floorMm', 'panelThicknessMm', 'shelfAllowanceMm',
     'shelfWidthMm', 'shelfLipMm', 'topFitMm', 'pocketLengthIn', 'pocketWidthIn', 'pocketDepthIn', 'pocketFitMm',
-    'pocketCornerMm', 'neckScrewSpanXIn', 'neckScrewSpanYIn', 'neckScrewHoleMm',
+    'neckScrewSpanXIn', 'neckScrewSpanYIn', 'neckScrewHoleMm',
     'plateThicknessMm', 'screwBiteMm', 'wellDiameterMm', 'wellFloorMm', 'accessLengthMm', 'accessWidthMm',
     'accessCornerMm', 'accessPos', 'coverThicknessMm', 'coverFitMm', 'accessRingMm', 'accessRingHeightMm',
     'coverScrews', 'coverScrewHoleMm', 'coverScrewClearMm', 'bedMarginMm', 'braceCount', 'braceWidthMm', 'braceHeightMm',
     'braceEndHeightMm', 'topScrewCount', 'tabBossMm', 'tabDepthMm'];
-  var SELECT_FIELDS = ['neckScrewMode', 'topScrewSize', 'topScrewHead', 'bracePositions'];
+  var SELECT_FIELDS = ['pocketCorners', 'neckScrewMode', 'topScrewSize', 'topScrewHead', 'bracePositions'];
   var CHECK_FIELDS = ['accessPanel', 'fitBed', 'leftHanded', 'neckBlockRibs', 'ladderBraces', 'screwTop'];
 
   var styleEl = $('style');
@@ -79,6 +79,7 @@
       if (k === 'shape' || v[k] === undefined) return;
       $(k).value = String(v[k]);
     });
+    $('fitBed').checked = v.fitBed !== false;   // the T-Style keeps its 12.9″ length (the build warns if the margin does not fit)
     syncShapeRows();
     if (!quiet) schedule();
   }

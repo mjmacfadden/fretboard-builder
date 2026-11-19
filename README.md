@@ -169,7 +169,7 @@ the fretboard builder.
     access ring if that is in the way.
   - Plastic, with the defaults (braces on, ribs off, glued top): parlor
     694 cm³, small dreadnought style 772, round 698, cigar-box style 652,
-    license plate 530, T-Style 544 cm³ (the parlor was 591 cm³ with the
+    license plate 530, T-Style 529 cm³ (the parlor was 591 cm³ with the
     ribbed shell block).
 - **Ladder braces** (on by default) across the inside of the back floor, so
   the 3 mm floor doesn't drum or flex: 3 by default, spread evenly from the
@@ -213,9 +213,19 @@ the fretboard builder.
   The top-panel SVG / DXF then has the clearance holes as cuts and the head
   circles (or countersinks, with flat heads) as engrave marks.
 - **Neck pocket**: **2.75″ long × 1.5″ wide** (+0.15 mm fit each side),
-  **¼″ (6.35 mm) radius** inner corners (set 0 for square), floor **0.9″
+  inner corners **¼″ (6.35 mm) radius by default, or square (90°)** (the
+  *Neck pocket corners* setting, on every body style), floor **0.9″
   below the top surface of the top**, open
   through the neck end. It is **never scaled**, whatever the outline.
+  The corner choice runs through everything built round the pocket: the
+  solid neck block (round pocket: pocket radius + 8 mm; square pocket: a
+  square-cornered block 8 mm out, both print support-free), the neck brace
+  interruption, the screw-tab rim checks and the **soundboard neck notch**
+  (kerf and *Neck fit* still apply; the laser simulation still lands on
+  38.1 mm + neck fit). A laser can't cut a true sharp inside corner: the
+  beam's kerf leaves a small radius in a square notch, so the soundboard
+  corner will be slightly rounded, and the neck's own square corners need
+  a small relief or a file.
 - **Neck screws**: four #8 wood screws up through the back floor and the
   block, either through a back plate on the back face (screw = plate +
   floor and block under the pocket + 19 mm bite) or from counterbored wells
@@ -240,14 +250,21 @@ the fretboard builder.
   an opening no wider than 62 mm, brace positions outside 10–56% of the
   length, moving the opening, or no access panel.
 - **Styles**: parlor, small dreadnought style, round, cigar-box style, license plate, the
-  **T-Style** single cutaway (traced from `t-style-body-outline.svg`; its
-  neck end is closed with a straight wall beside the pocket) and Custom.
+  **T-Style** single cutaway and Custom. The T-Style is a faithful uniform
+  copy of `t-style-body-outline.svg` at **12.9″ (327.66 mm) long**, aspect
+  ratio kept, 10.52″ wide, with the neck pocket (2.75″ × 1.5″, true size)
+  at the position of the marker rectangle in the drawing; the only addition
+  to his outline is a 3 mm wall beside the pocket where his tongue is the
+  same width as the pocket. It is **not** scaled to fit the bed by default.
   Depth and all sizes stay adjustable; left-handed mirrors the cutaway.
 - **Bed fit**: the whole body must fit the bed (12.9″ by default) less a
-  **5 mm margin**. If a style is too big it is **not split**: only the
+  **5 mm margin**. The 12.9″ T-Style needs 332.7 mm against a 327.66 mm
+  bed, so it shows a warning with the real numbers and the options: margin
+  to 0 (it fits exactly, no brim room), a bigger bed, or *scale to fit*
+  (98.5%). If a style is too big it is **not split**: only the
   outline is scaled down uniformly until it fits; the pocket, wall, floor,
-  shelf and screw holes stay true size. The T-Style (12.9″ × 10.52″ drawn)
-  lands at **12.70″ × 10.36″** (98.5%); the small dreadnought style
+  shelf and screw holes stay true size. The T-Style (12.9″ × 10.52″ drawn, **kept at 12.9″** by its preset: *Scale to fit the bed* off)
+  would land at **12.70″ × 10.36″** (98.5%) if you turn on *scale to fit*; the small dreadnought style
   (12.75″) at 12.70″; the parlor (12.5″ × 9.5″) fits unscaled.
 - **Soundboard tab**: the preview has **Body** and **Soundboard** tabs. The
   soundboard is the laser-cut ⅛″ ply top that presses into the opening

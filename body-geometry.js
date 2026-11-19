@@ -79,6 +79,7 @@
     pocketDepthIn: 0.9,      // pocket floor below the top surface of the top panel
     pocketFitMm: 0.15,       // added to each side of the pocket width
     pocketCornerMm: 6.35,    // 1/4" radius on the pocket's two inner corners
+    pocketCorners: 'round',  // 'round' = pocketCornerMm radius (1/4"), 'square' = 90-degree corners
     neckBlockRibs: false,    // one brace across the body at the neck block, ladder-brace profile, the pocket shell cutting through it (off: the walls stand alone)
     neckScrewMode: 'plate',  // 'plate' (back plate on the back face) or 'wells' (washers / ferrules)
     neckScrewSpanXIn: 0.875, // hole spacing across the neck
@@ -154,12 +155,14 @@
       label: 'License plate',
       values: { shape: 'box', lengthIn: 12.0, widthIn: 6.0, cornerRadiusIn: 0.25, depthIn: 2.5 }
     },
-    // Single-cutaway slab body traced from t-style-body-outline.svg at
-    // 12.9" long (10.52" wide). That is the whole bed, so the builder
-    // scales the outline down to fit (bed minus the margin).
+    // Single-cutaway slab body: Mike's t-style-body-outline.svg (path
+    // cls-1), uniformly scaled to 12.9" long (10.52" wide) = the whole bed.
+    // The bed margin does not fit beside that, and the outline is the
+    // spec, so this style does not scale to fit (fitBed false): the build
+    // warns instead, with the real numbers and the options.
     't-style': {
       label: 'T-Style',
-      values: { shape: 'tstyle', lengthIn: 12.9, widthIn: 10.52, depthIn: 1.85 }
+      values: { shape: 'tstyle', lengthIn: 12.9, widthIn: 10.52, depthIn: 1.85, fitBed: false }
     }
   };
   var STYLE_KEYS = ['parlor', 'small-dread', 'round', 'cigar-box', 'license-plate', 't-style'];
@@ -290,7 +293,7 @@
   var tstyleRaw = null;
   function tstyleDrawing() {
     if (tstyleRaw) return tstyleRaw;
-    var pts = flattenPath(TSTYLE_PATH, 16), x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    var pts = flattenPath(TSTYLE_PATH, 48), x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     pts.forEach(function (q) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
     tstyleRaw = { pts: pts, x0: x0, x1: x1, y0: y0, y1: y1 };
     return tstyleRaw;
@@ -321,28 +324,21 @@
     // builder axes: y = along the body from the tail, x = across, +x = treble
     // (the drawing's +y, below the pocket, is the cutaway side)
     var raw = r.pts.map(function (q) { return [mir * (q[1] - yc) * sx, (q[0] - r.x0) * sy]; });
-    // Close the neck end. The drawing's neck end is the 1.5"-wide tongue the
-    // neck sits on (the pocket marker's end); a printed rim needs a wall
-    // round the pocket, so:
-    //  - bass side: a straight edge from the bass horn to the neck end
-    //    (convex hull of the outline near the neck end, bass side only),
-    //  - treble side: a wall beside the pocket, straight along it, as wide
-    //    pocket + wall + the glue shelf's reach (so the top panel still
-    //    has a glue seat there); the cutaway curve is unchanged outside it.
-    //  The pocket, wall and shelf are true size: when the outline is
-    //  scaled down to fit the bed this closure is not.
+    // The drawing's neck end is a tongue exactly as wide as the pocket
+    // marker (1.5"), i.e. no wall beside the pocket at all. A printed rim
+    // needs one, so the outline is the drawing unchanged plus a rectangle
+    // round the pocket, wall thick on each side and at the inner end (it
+    // only adds material where the drawing is narrower than that: the
+    // tongue and the first millimetres of the two curves that run into it;
+    // the horn and cutaway curves are otherwise exactly his). The pocket,
+    // wall and shelf are true size: they are not scaled with the outline.
     var pocketHalf = (p.pocketWidthIn !== undefined ? p.pocketWidthIn : DEFAULTS.pocketWidthIn) * IN / 2 +
       (p.pocketFitMm !== undefined ? p.pocketFitMm : DEFAULTS.pocketFitMm);
     var pl = (p.pocketLengthIn !== undefined ? p.pocketLengthIn : DEFAULTS.pocketLengthIn) * IN;
     var wallT = p.wallMm !== undefined ? p.wallMm : DEFAULTS.wallMm;
-    var shelfW = p.shelfWidthMm !== undefined ? p.shelfWidthMm : DEFAULTS.shelfWidthMm;
-    var side = pocketHalf + wallT + Math.max(6.7, shelfW);
-    var bassS = -mir;                                              // sign of x on the bass side
-    var near = raw.filter(function (q) { return q[1] >= L - 0.2 * L && q[0] * bassS >= -side; });
-    near.push([0, L], [-bassS * side, L], [0, L - 0.2 * L]);
-    var hull = convexHull(near.map(function (q) { return [q[0] * bassS < 0 ? -bassS * Math.min(side, Math.abs(q[0])) : q[0], q[1]]; }));
-    var wallRect = [[-side, L - pl - side], [side, L - pl - side], [side, L], [-side, L]];
-    var poly = tstyleUnion([raw, hull, wallRect]);
+    var side = pocketHalf + wallT;
+    var wallRect = [[-side, L - pl - wallT], [side, L - pl - wallT], [side, L], [-side, L]];
+    var poly = tstyleUnion([raw, wallRect]);
     // c1: where the lower bout is widest (the sides run straight there)
     var c1 = 0, wBest = 0;
     for (var yy = 0.1 * L; yy < 0.6 * L; yy += 0.5) {
@@ -1023,8 +1019,11 @@
     }
     var fitsBed = Math.max(size[0], size[1]) <= bedLimit + 1e-6;
     if (!fitsBed) {
-      warnings.push('The body (' + (size[1] / IN).toFixed(2) + '″ × ' + (size[0] / IN).toFixed(2) + '″) does not fit the ' +
-        (p.bedMm / IN).toFixed(2) + '″ bed with a ' + p.bedMarginMm + ' mm margin' + (p.fitBed ? '.' : ': turn on "scale to fit the bed".'));
+      var needMm = Math.max(size[0], size[1]) + p.bedMarginMm;
+      warnings.push('The body (' + (size[1] / IN).toFixed(2) + '″ × ' + (size[0] / IN).toFixed(2) + '″, ' + size[1].toFixed(1) + ' × ' + size[0].toFixed(1) + ' mm) does not fit the ' +
+        (p.bedMm / IN).toFixed(2) + '″ (' + p.bedMm.toFixed(1) + ' mm) bed with a ' + p.bedMarginMm + ' mm margin: it needs ' + needMm.toFixed(1) + ' mm.' +
+        (p.fitBed ? '' : ' Options: set the bed margin to ' + Math.max(0, p.bedMm - Math.max(size[0], size[1])).toFixed(1) + ' mm or less (it then fits the bed, with no brim room), print on a bigger bed, or turn on "scale to fit the bed" (outline ' +
+          (100 * bedLimit / Math.max(size[0], size[1])).toFixed(1) + '%, ' + (size[1] * bedLimit / Math.max(size[0], size[1]) / IN).toFixed(2) + '″ long).'));
     }
     var L = sh.L;
 
@@ -1045,7 +1044,7 @@
 
     // ---- neck pocket and block (true size, never scaled)
     var ph = p.pocketWidthIn * IN / 2 + p.pocketFitMm, pl = p.pocketLengthIn * IN;
-    var pr = clamp(p.pocketCornerMm, 0, ph - 0.5);
+    var pr = p.pocketCorners === 'square' ? 0 : clamp(p.pocketCornerMm, 0, ph - 0.5);
     if (pr < 0.5) pr = 0;                   // a sub-0.5 mm radius is a square corner
     // solid neck block: the pocket plus BLOCK_WALL_MM all round (sides and
     // inner end), floor to shelf; the slicer does the infill
@@ -1615,7 +1614,7 @@
         // for the soundboard: the opening it presses into (the rim's inside
         // face), the glue land on the shelf, and the neck block's top
         opening: pathsToMm(union(I)), blockFootprint: pathsToMm(union(blockFoot)) },
-      pocket: { lengthMm: pl, widthMm: 2 * ph, nominalWidthMm: 2 * (ph - p.pocketFitMm), fitMm: p.pocketFitMm, depthMm: pocketDepth, floorZ: zF, y0: yP0, y1: L, cornerRadiusMm: pr, outline: pathsToMm(pocket) },
+      pocket: { lengthMm: pl, widthMm: 2 * ph, nominalWidthMm: 2 * (ph - p.pocketFitMm), fitMm: p.pocketFitMm, depthMm: pocketDepth, floorZ: zF, y0: yP0, y1: L, cornerRadiusMm: pr, corners: pr > 0 ? 'round' : 'square', outline: pathsToMm(pocket) },
       neckBlock: { x0: -xs, x1: xs, y0: yS0, y1: L, heightMm: zShelf, footprintMm: [2 * xs, L - yS0], plasticUnderPocketMm: zF,
         solid: true, wallAroundPocketMm: tw,
         ribs: !!neckInfo, neckBrace: neckInfo, filledSides: filled,

@@ -280,8 +280,9 @@
         <span class="row"><input type="number" id="pocketDepthIn" value="0.9" min="0.4" max="1.5" step="0.05"><span class="unit">in</span></span></label>
       <label>Pocket fit <span class="hint">(added to each side of the width)</span>
         <span class="row"><input type="number" id="pocketFitMm" value="0.15" min="0" max="1" step="0.05"><span class="unit">mm</span></span></label>
-      <label>Pocket corner radius <span class="hint">(¼″ = 6.35 mm; 0 = square)</span>
-        <span class="row"><input type="number" id="pocketCornerMm" value="6.35" min="0" max="12" step="0.05"><span class="unit">mm</span></span></label>
+      <label>Pocket corners <span class="hint">(the two inner corners of the pocket, the neck block round it and the soundboard notch)</span>
+        <span class="row"><select id="pocketCorners"><option value="round" selected>¼″ radius (default)</option><option value="square">Square, 90°</option></select></span></label>
+      <p class="tip">Square corners: the neck block keeps square outside corners too (it prints with no supports either way). A laser cannot cut a perfectly sharp inside corner: the soundboard notch comes out with about half a kerf (0.1 mm) of radius there, so a neck with truly square corners may need a light file or a touch of Neck fit.</p>
       <h3>Ladder braces</h3>
       <label>How many <span class="hint">(spread evenly from the tail to the neck block)</span>
         <span class="row"><input type="number" id="braceCount" value="3" min="0" max="8" step="1"></span></label>

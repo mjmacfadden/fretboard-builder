@@ -360,7 +360,9 @@
     // plastic pocket with its drop-in clearance) plus the neck fit per side
     var pk0 = meta.pocket, nf = o.neckFitMm;
     var notchHalf = (pk0.nominalWidthMm !== undefined ? pk0.nominalWidthMm : pk0.widthMm) / 2 + nf;
-    var notchR = Math.max(0, Math.min(notchHalf, pk0.cornerRadiusMm + nf)), notchY0 = pk0.y0 - nf;
+    // (a square pocket stays square whatever the neck fit; a laser cannot cut a
+    // truly sharp inside corner: the beam leaves about kerf/2 of radius)
+    var notchR = pk0.cornerRadiusMm > 0 ? Math.max(0, Math.min(notchHalf, pk0.cornerRadiusMm + nf)) : 0, notchY0 = pk0.y0 - nf;
     var notch = (function () {
       var q = [[-notchHalf, L + 20]], n = 32, i;
       if (notchR > 0) {
