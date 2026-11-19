@@ -970,11 +970,17 @@
   }
   function stitchSlabs(regs, tol) {
     tol = tol || 3;
-    var out = regs.slice(), k;
+    var out = regs.slice(), k, sweep, n = 0;
+    function count() { var c = 0; out.forEach(function (r) { r.forEach(function (p) { c += p.length; }); }); return c; }
     for (k = 0; k + 1 < out.length; k++) {
-      var a = out[k], b = out[k + 1];
-      var b2 = stitchOnto(a, b, tol), a2 = stitchOnto(b, a, tol);
-      out[k] = a2; out[k + 1] = b2;
+      var m = mutualSplit(out[k], out[k + 1]);   // where the two outlines cross, both get the point
+      out[k] = m[0]; out[k + 1] = m[1];
+    }
+    for (sweep = 0; sweep < 4; sweep++) {
+      var before = count();
+      for (k = 0; k + 1 < out.length; k++) { out[k + 1] = stitchOnto(out[k], out[k + 1], tol); out[k] = stitchOnto(out[k + 1], out[k], tol); }
+      for (k = out.length - 2; k >= 0; k--) { out[k] = stitchOnto(out[k + 1], out[k], tol); out[k + 1] = stitchOnto(out[k], out[k + 1], tol); }
+      if (count() === before) break;
     }
     return out;
   }

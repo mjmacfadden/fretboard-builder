@@ -217,6 +217,62 @@
     return out;
   }
 
+  // The seat as layers of rectangles, bottom to top, each `step` mm thick, with
+  // the support-free roofs worked out: going up, a void may narrow by at most
+  // `step` a layer (45 degrees), so each layer's void also holds the one below
+  // eroded by `step`. This is done per slice of depth, in u only, so every edge
+  // stays a straight line along the axes. Returns
+  // { layers: [{ v0, v1, rects: [{d0, d1, u0, u1}] }], topV, bottomV }.
+  function seatLayers(d, dEnd, step) {
+    var i, j, k;
+    step = step || 0.4;
+    // depth slices: every depth at which any piece of the seat starts or ends
+    var D = [-2, d.dC0, d.dC1, d.dGe, dEnd];
+    var n = Math.max(1, Math.ceil((d.dC1 - d.dC0) / 0.2 - 1e-9)), st = (d.dC1 - d.dC0) / n;
+    for (j = 1; j < n; j++) D.push(d.dC0 + j * st);
+    D = D.filter(function (x) { return x <= dEnd + 1e-9; }).sort(function (a, b) { return a - b; });
+    D = D.filter(function (x, ix) { return ix === 0 || x - D[ix - 1] > 1e-9; });
+    var vMin = -d.rg - step, layers = [], prev = null, vTop = null;
+    function mergeIv(list) {
+      list.sort(function (a, b) { return a[0] - b[0]; });
+      var out = [];
+      list.forEach(function (iv) {
+        if (out.length && iv[0] <= out[out.length - 1][1] + 1e-9) out[out.length - 1][1] = Math.max(out[out.length - 1][1], iv[1]);
+        else out.push([iv[0], iv[1]]);
+      });
+      return out;
+    }
+    for (k = 0; k < 400; k++) {
+      var v0 = vMin + k * step, v1 = v0 + step, per = D.slice(0, -1).map(function () { return []; });
+      // sample the near edge, the middle and the far edge of the layer: the void must hold the cup anywhere in it
+      [v0, (v0 + v1) / 2, v1].forEach(function (v) {
+        seatRects(d, v, dEnd).forEach(function (r) {
+          for (i = 0; i + 1 < D.length; i++) if (r.d0 <= D[i] + 1e-9 && r.d1 >= D[i + 1] - 1e-9) per[i].push([r.u0, r.u1]);
+        });
+      });
+      var cur = per.map(function (list, ii) {
+        var l = list.slice();
+        if (prev) prev[ii].forEach(function (iv) { if (iv[1] - iv[0] > 2 * step + 1e-9) l.push([iv[0] + step, iv[1] - step]); });
+        return mergeIv(l);
+      });
+      var any = cur.some(function (l) { return l.length; });
+      if (!any && v0 > 0) break;
+      if (any) { vTop = v1; layers.push({ v0: v0, v1: v1, per: cur }); }
+      prev = cur;
+    }
+    // join slices that carry identical intervals into one rectangle each
+    layers.forEach(function (L) {
+      var rects = [], i2;
+      for (i2 = 0; i2 + 1 < D.length; i2++) L.per[i2].forEach(function (iv) {
+        var last = rects.length ? rects[rects.length - 1] : null;
+        if (last && Math.abs(last.d1 - D[i2]) < 1e-9 && Math.abs(last.u0 - iv[0]) < 1e-9 && Math.abs(last.u1 - iv[1]) < 1e-9) last.d1 = D[i2 + 1];
+        else rects.push({ d0: D[i2], d1: D[i2 + 1], u0: iv[0], u1: iv[1] });
+      });
+      L.rects = rects; delete L.per;
+    });
+    return { layers: layers, bottomV: layers.length ? layers[0].v0 : 0, topV: vTop };
+  }
+
   // ---- numbers the readouts and tests want
   function numbers(d, wallMm) {
     var lugs = d.nLug;
@@ -253,7 +309,7 @@
     };
   }
 
-  var api = { DEFAULTS: DEFAULTS, K: K, DEG: DEG, design: design, seatRects: seatRects, seatPolys: seatPolys, polyIntervals: polyIntervals,
+  var api = { DEFAULTS: DEFAULTS, K: K, DEG: DEG, design: design, seatRects: seatRects, seatLayers: seatLayers, seatPolys: seatPolys, polyIntervals: polyIntervals,
     sector: sector, arcPts: arcPts, bumpHeight: bumpHeight, numbers: numbers };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else global.JackHolder = api;
