@@ -247,12 +247,12 @@
       // sample the near edge, the middle and the far edge of the layer: the void must hold the cup anywhere in it
       [v0, (v0 + v1) / 2, v1].forEach(function (v) {
         seatRects(d, v, dEnd).forEach(function (r) {
-          for (i = 0; i + 1 < D.length; i++) if (r.d0 <= D[i] + 1e-9 && r.d1 >= D[i + 1] - 1e-9) per[i].push([r.u0, r.u1]);
+          for (i = 0; i + 1 < D.length; i++) if (r.d0 <= D[i] + 1e-9 && r.d1 >= D[i + 1] - 1e-9) per[i].push([Math.floor(r.u0 * 100 + 1e-6) / 100, Math.ceil(r.u1 * 100 - 1e-6) / 100]);
         });
       });
       var cur = per.map(function (list, ii) {
         var l = list.slice();
-        if (prev) prev[ii].forEach(function (iv) { if (iv[1] - iv[0] > 2 * step + 1e-9) l.push([iv[0] + step, iv[1] - step]); });
+        if (prev) prev[ii].forEach(function (iv) { if (iv[1] - iv[0] > 2 * step + 1e-9) l.push([Math.round((iv[0] + step) * 100) / 100, Math.round((iv[1] - step) * 100) / 100]); });
         return mergeIv(l);
       });
       var any = cur.some(function (l) { return l.length; });

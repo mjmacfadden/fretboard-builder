@@ -1194,6 +1194,9 @@
     p.neckBlockRibs = bool(p.neckBlockRibs);
     p.ladderBraces = !(p.ladderBraces === false || p.ladderBraces === 'false' || p.ladderBraces === 0);
     p.screwTop = bool(p.screwTop);
+    p.jackHolder = bool(p.jackHolder);
+    if (p.jackSide !== 'bass') p.jackSide = 'treble';
+    if (p.jackNutSeat !== 'cone') p.jackNutSeat = 'flat';
     p.pocketOpen = !(p.pocketOpen === false || p.pocketOpen === 'false' || p.pocketOpen === 0);
     if (!TOP_SCREWS[p.topScrewSize]) p.topScrewSize = '#4';
     if (p.topScrewHead !== 'flat') p.topScrewHead = 'pan';
@@ -1313,6 +1316,61 @@
       braceYs.forEach(function (y) { bTiers.forEach(function (t) { SY.push(y - t.hw, y + t.hw); }); });
     }
     if (ribsOn) bTiers.forEach(function (t) { SY.push(yNB - t.hw, yNB + t.hw); });
+    // ---- jack holder, part 1: where it goes, and the flat pad that seats the flange
+    var jk = null, jackOff = null;
+    if (p.jackHolder) (function () {
+      var jd = Jack.design(p), sgn = (p.jackSide === 'bass' ? -1 : 1) * (p.leftHanded ? -1 : 1), reason = null;
+      var P1 = [pts];
+      function ext(y) {   // how far the outline reaches on the jack's side at height y (positive; null if no body there)
+        var iv = lineIntervals(P1, y);
+        if (!iv.length) return null;
+        var m = null;
+        iv.forEach(function (a) { var e = sgn > 0 ? a[1] : -a[0]; if (m === null || e > m) m = e; });
+        return m;
+      }
+      var yLo = jd.wPad + 3, yHi = Math.max(yLo + 1, 0.62 * L);
+      var yS = null, auto = !(p.jackYPct > 0);
+      if (!auto) yS = clamp(p.jackYPct, 3, 97) / 100 * L;
+      else {
+        var best = -1, ysamp = [];
+        for (var yy = yLo; yy <= yHi; yy += 0.5) { var e1 = ext(yy); if (e1 !== null) { ysamp.push([yy, e1]); if (e1 > best) best = e1; } }
+        var plat = ysamp.filter(function (q) { return q[1] >= best - 0.05; });
+        yS = plat.length ? (plat[0][0] + plat[plat.length - 1][0]) / 2 : 0.3 * L;
+        // a plateau with a gap in it (not seen) would put the centre in the gap: take the sample nearest the middle
+      }
+      yS = clamp(yS, jd.wBoss + 2, L - jd.wBoss - 2);
+      var eMax = -1, eMin = 1e9;
+      for (var y2 = yS - jd.wPad; y2 <= yS + jd.wPad + 1e-9; y2 += 0.25) {
+        var e2 = ext(y2);
+        if (e2 === null) { reason = 'the outline does not reach the flat there'; break; }
+        if (e2 > eMax) eMax = e2;
+        if (e2 < eMin) eMin = e2;
+      }
+      var sag = eMax - eMin;
+      if (!reason && sag > 6) reason = 'the side is too curved there for a flat the flange can sit on (' + sag.toFixed(1) + ' mm over ' + (2 * jd.wPad).toFixed(0) + ' mm); move the jack to a straighter part';
+      // the flange face must face along the side: the outline tangent at the flat within ~25 degrees of straight
+      var yHere = ext(yS - 2), yThere = ext(yS + 2);
+      if (!reason && yHere !== null && yThere !== null && Math.abs(Math.atan((yThere - yHere) / 4)) > 25 * Math.PI / 180)
+        reason = 'the side runs more than 25° off the length of the body there; the flange would not sit flat';
+      // height: the whole seat must sit above the floor and below the shelf lip
+      var lay = Jack.seatLayers(jd, jd.dBoss + 2, STEP);
+      var zTopLim = zShelf - lip - 0.8, zBotLim = p.floorMm + 1.5, zcWant = clamp(+p.jackHeightMm || 19.5, 1, 200), zc = zcWant;
+      var zcMax = zTopLim - lay.topV, zcMin = zBotLim - (-jd.rg);
+      if (!reason && zcMin > zcMax) reason = 'the body is too shallow for the jack seat (it needs ' + (zcMin - zcMax).toFixed(0) + ' mm more room between the floor and the shelf lip)';
+      var notes = [];
+      if (!reason) {
+        if (zc > zcMax) { zc = zcMax; notes.push('The jack is lowered to ' + zc.toFixed(1) + ' mm (from ' + zcWant.toFixed(1) + '): the seat has to stay ' + (lip + 0.8).toFixed(1) + ' mm under the shelf.'); }
+        if (zc < zcMin) { zc = zcMin; notes.push('The jack is raised to ' + zc.toFixed(1) + ' mm (from ' + zcWant.toFixed(1) + '): the seat has to clear the floor.'); }
+      }
+      if (reason) { jackOff = reason; return; }
+      var xFl = sgn * eMax, dPadDepth = sag + 3;
+      jk = { d: jd, sg: sgn, y: yS, auto: auto, xFlat: xFl, sag: sag, zc: zc, zcWant: zcWant, layers: lay, notes: notes, padDepth: dPadDepth,
+        pad: rect(Math.min(xFl, xFl - sgn * dPadDepth), yS - jd.wPad, Math.max(xFl, xFl - sgn * dPadDepth), yS + jd.wPad) };
+    })();
+    if (jk) {
+      SX.push(jk.xFlat, jk.xFlat - jk.sg * jk.d.dBoss, jk.xFlat - jk.sg * jk.padDepth);
+      SY.push(jk.y - jk.d.wPad, jk.y + jk.d.wPad, jk.y - jk.d.wBoss, jk.y + jk.d.wBoss);
+    }
     var xF = xs + 4 + p.wallMm;             // furthest a gap fill reaches (only where the rim is within 4 mm)
     [ph, xs, xs - 0.5, xF].forEach(function (v) { SX.push(v, -v); });
     SX = SX.map(function (v) { return Math.round(v * S); });
@@ -1320,6 +1378,11 @@
     function P(paths) { return presplit(paths, SX, SY); }
     var O0 = toPath(pts);
     if (ClipperLib.Clipper.Area(O0) < 0) O0.reverse();
+    if (jk) {
+      var O0u = union([O0].concat(jk.pad));
+      O0 = O0u.length === 1 ? O0u[0] : O0;   // a pad that splits the outline into pieces is a bug: fall through unchanged
+      if (O0u.length !== 1) { jackOff = 'the pad did not merge with the outline'; jk = null; }
+    }
     var O = P(union([O0]));
     var I = P(offset(O, -p.wallMm));
     if (!I.length) throw new Error('the outline is too small for the wall thickness');
@@ -1387,6 +1450,30 @@
     var ringEarly = [];
     if (p.accessPanel) ringEarly = offset([toPath(roundedRect(0, clamp(p.accessPos, 0.1, 0.9) * L, p.accessWidthMm, p.accessLengthMm, p.accessCornerMm, 10))],
       p.coverThicknessMm + p.accessRingMm);
+    // ---- jack holder, part 2: the boss, and whether it fits among the other parts
+    var jackFoot = [], jackFootArea = 0;
+    if (jk) {
+      var bRect = rect(Math.min(jk.xFlat, jk.xFlat - jk.sg * jk.d.dBoss), jk.y - jk.d.wBoss, Math.max(jk.xFlat, jk.xFlat - jk.sg * jk.d.dBoss), jk.y + jk.d.wBoss);
+      jk.boss = inter(bRect, O);
+      var areaOf = function (paths) { var a = 0; paths.forEach(function (pp) { a += ClipperLib.Clipper.Area(pp); }); return a / (S * S); };
+      var why = null;
+      if (areaOf(jk.boss) < 0.5 * jk.d.wBoss * 2 * jk.d.dBoss) why = 'the wall there is too curved for the boss to sit inside the outline';
+      else if (areaOf(inter(offset(jk.boss, 1.5), blockFoot)) > 0.05) why = 'it runs into the neck block; move it toward the tail';
+      else if (ringEarly.length && areaOf(inter(offset(jk.boss, 1.5), ringEarly)) > 0.05) why = 'it runs into the back access opening; move it';
+      if (why) {
+        var rr = buildOnce(Object.assign({}, input, { jackHolder: false }), tabNudge, blockJitter);
+        rr.warnings.unshift('The jack holder is left out: ' + why + '.');
+        rr.meta.jack = { on: false, reason: why };
+        return rr;
+      }
+      jackFoot = jk.boss;
+      jackFootArea = areaOf(jk.boss);
+    } else if (jackOff) {
+      var r0 = buildOnce(Object.assign({}, input, { jackHolder: false }), tabNudge, blockJitter);
+      r0.warnings.unshift('The jack holder is left out: ' + jackOff + '.');
+      r0.meta.jack = { on: false, reason: jackOff };
+      return r0;
+    }
     function inside(paths, x, y) {
       var pt = { X: Math.round(x * S), Y: Math.round(y * S) }, w = 0;
       paths.forEach(function (pp) { if (ClipperLib.Clipper.PointInPolygon(pt, pp) !== 0) w += ClipperLib.Clipper.Area(pp) > 0 ? 1 : -1; });
@@ -1423,7 +1510,7 @@
       ImmNB = pathsToMm(I);
       var spanNB = lineIntervals(ImmNB, yNB).filter(function (r) { return r[0] < 0 && r[1] > 0; })[0];
       if (spanNB) {
-        var KbN = ringEarly.length ? offset(ringEarly, 3) : [], freeN = pathsToMm(diff(I, KbN)), ivN = null;
+        var KbN = ringEarly.length || jackFoot.length ? offset(union(ringEarly, jackFoot), 3) : [], freeN = pathsToMm(diff(I, KbN)), ivN = null;
         for (var qN = 0; qN <= 8; qN++) { var liN = lineIntervals(freeN, yNB - br + bw * qN / 8); ivN = ivN === null ? liN : interIntervals(ivN, liN); }
         // (only the main span through the centreline: not a separate horn)
         var clearN = function (x) { if (!KbN.length) return true; for (var q2 = 0; q2 <= 8; q2++) if (inside(KbN, x, yNB - br + bw * q2 / 8)) return false; return true; };
@@ -1441,7 +1528,7 @@
     // ---- ladder braces: segments between the rim and any keep-out
     var braceSegs = [], braceShort = [], braceGone = [];
     if (bOn && braceYs.length) {
-      var Kb = offset(union(blockFoot, ties, ringEarly), 3);
+      var Kb = offset(union(blockFoot, ties, ringEarly, jackFoot), 3);
       var freeMm = pathsToMm(diff(I, Kb));
       braceYs.forEach(function (yb) {
         var iv = null;
@@ -1530,7 +1617,7 @@
     if (tabOn) {
       var Imain = pathsToMm(I).filter(function (pp) { var a = 0; for (var i = 0; i < pp.length; i++) { var u = pp[i], v = pp[(i + 1) % pp.length]; a += u[0] * v[1] - v[0] * u[1]; } return a > 0; })
         .sort(function (m, n) { return n.length - m.length; })[0];
-      var keep = [].concat(blockFoot, ties, ringEarly);
+      var keep = [].concat(blockFoot, ties, ringEarly, jackFoot);
       braceSegs.concat(neckSegs).forEach(function (g) { keep = keep.concat(rect(g.x0 - 25, g.y - br, g.x1 + 25, g.y + br)); });
       var Kt = offset(union(keep), 2);
       // arc-length samples of the rim's inside face
@@ -1709,6 +1796,29 @@
       tabs.forEach(function (tb) { pil = pil.concat(circle(tb.x, tb.y, tScrew.pilotMm / 2, 20)); });
       V_(zShelf - tabHole, D + 1, pil);
     }
+    if (jk) jk.notes.forEach(function (n) { warnings.push(n); });
+    // ---- jack holder, part 3: the boss and the seat
+    if (jk) {
+      S_(0, zShelf - lip, jk.boss);
+      var lvl = {};
+      solids.concat(voids).forEach(function (e) { lvl[Math.round(e.z0 * S)] = 1; lvl[Math.round(e.z1 * S)] = 1; });
+      var lvA = Object.keys(lvl).map(Number).sort(function (a, b) { return a - b; });
+      var snapZ = function (z) {
+        var zi = Math.round(z * S), best = zi, bd = 0.06 * S;
+        for (var q = 0; q < lvA.length; q++) { var dd = Math.abs(lvA[q] - zi); if (dd < bd) { bd = dd; best = lvA[q]; } }
+        return best / S;
+      };
+      var prevTop = null;
+      jk.layers.layers.forEach(function (Ly) {
+        var z0 = prevTop !== null ? prevTop : snapZ(jk.zc + Ly.v0), z1 = snapZ(jk.zc + Ly.v1);
+        prevTop = z1;
+        var rs = Ly.rects.map(function (r) {
+          var x0 = jk.xFlat - jk.sg * r.d1, x1 = jk.xFlat - jk.sg * r.d0, y0 = jk.y + jk.sg * r.u0, y1 = jk.y + jk.sg * r.u1;
+          return rect(Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1));
+        });
+        V_(z0, z1, union.apply(null, rs));
+      });
+    }
     V_(zF, D + 1, pocket);
     V_(-1, zF, holeR);
     if (wells) V_(-1, zWell, wellR);
@@ -1842,6 +1952,14 @@
         wellTopZ: wells ? zWell : null, wellDiameterMm: p.wellDiameterMm, stack: stackMm, lengthMm: screwMm, lengthIn: screwIn,
         note: wells ? 'Washers or ferrules sit at the top of each well, ' + p.wellFloorMm + ' mm of block under the pocket floor.'
           : 'The plate goes on the back face; the screws pass the ' + p.floorMm + ' mm floor and the solid block (' + zF.toFixed(1) + ' mm in all).' },
+      jack: jk ? (function () {
+        var jd = jk.d, zTop = jk.zc + jk.layers.topV;
+        return { on: true, side: p.jackSide, towardX: jk.sg, yMm: jk.y, yPct: 100 * jk.y / L, autoPosition: jk.auto, flatX: jk.xFlat, flatWidthMm: 2 * jd.wPad, flatSagMm: jk.sag,
+          padDepthMm: jk.padDepth, holeCentreZ: jk.zc, requestedHeightMm: jk.zcWant, seatBottomZ: jk.zc - jd.rg, seatTopZ: zTop,
+          boss: { widthMm: 2 * jd.wBoss, depthMm: jd.dBoss, topZ: zShelf - lip, footprint: pathsToMm(jk.boss), footprintAreaMm2: jackFootArea },
+          numbers: Jack.numbers(jd, p.wallMm), design: jd, nutSeat: p.jackNutSeat,
+          note: 'The boss is a solid block from the floor to ' + lip.toFixed(1) + ' mm under the shelf, tied into the shelf taper; the jack seat is cut through it and the wall.' };
+      })() : (jackOff ? { on: false, reason: jackOff } : { on: false }),
       access: acc,
       overhang: { stairStepMm: Math.max(hT, acc ? acc.stepMm : 0), bridges: wells ? 'flat round roofs of the ' + p.wellDiameterMm + ' mm screw wells' : 'none' },
       outlineBox: obb,
@@ -1957,7 +2075,7 @@
   }
 
 
-  var api = {
+  var api = { buildOnce: buildOnce,
     IN: IN, DEFAULTS: DEFAULTS, TOP_SCREWS: TOP_SCREWS, STYLES: STYLES, STYLE_KEYS: STYLE_KEYS, STYLE_FIELDS: STYLE_FIELDS,
     BLOCK_WALL_MM: BLOCK_WALL_MM, TAB_FILLET_MM: TAB_FILLET_MM, TAB_OUTER_WALL_MM: TAB_OUTER_WALL_MM, STEP_MM: STEP, WALL_MIN_MM: WALL_MIN, FLOOR_MIN_MM: FLOOR_MIN_MM, OUTLINE_KEYS: OUTLINE_KEYS,
     styleParams: styleParams, matchStyle: matchStyle, withDefaults: withDefaults,
