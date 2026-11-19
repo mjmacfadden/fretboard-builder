@@ -978,17 +978,25 @@
   // a fraction of a millimetre along the rim and rebuild (the seam moves or
   // goes away); the geometry is otherwise identical.
   function build(input) {
-    var r = buildOnce(input, 0);
-    if (!(r.meta.screwTop && meshBadEdges(r.body))) return r;
-    var nudges = [0.13, 0.31, 0.47, 0.71, 0.89, 1.37];
-    for (var i = 0; i < nudges.length; i++) {
-      var r2 = buildOnce(input, nudges[i]);
+    var r = buildOnce(input, 0, 0);
+    if (!meshBadEdges(r.body)) return r;
+    var i, r2, nudges = [0.13, 0.31, 0.47, 0.71, 0.89, 1.37];
+    if (r.meta.screwTop) for (i = 0; i < nudges.length; i++) {
+      r2 = buildOnce(input, nudges[i], 0);
       if (r2.meta.screwTop && !meshBadEdges(r2.body)) { r2.meta.screwTop.nudgedMm = nudges[i]; return r2; }
+    }
+    // Rarely the neck block's outer wall crosses the rim at a grazing angle
+    // (an odd pocket size on a curvy outline): make the block wall a few
+    // microns thicker (0.011-0.037 mm; the slicer can't tell) and rebuild.
+    var jit = [0.011, 0.023, 0.037, 0.053, 0.071];
+    for (i = 0; i < jit.length; i++) {
+      r2 = buildOnce(input, 0, jit[i]);
+      if (!meshBadEdges(r2.body)) { r2.meta.neckBlock.jitterMm = jit[i]; return r2; }
     }
     return r;
   }
 
-  function buildOnce(input, tabNudge) {
+  function buildOnce(input, tabNudge, blockJitter) {
     var p = withDefaults(input);
     p.accessPanel = p.accessPanel === true || p.accessPanel === 'true' || p.accessPanel === 1;
     p.fitBed = !(p.fitBed === false || p.fitBed === 'false' || p.fitBed === 0);
@@ -1048,7 +1056,7 @@
     if (pr < 0.5) pr = 0;                   // a sub-0.5 mm radius is a square corner
     // solid neck block: the pocket plus BLOCK_WALL_MM all round (sides and
     // inner end), floor to shelf; the slicer does the infill
-    var tw = BLOCK_WALL_MM, ew = BLOCK_WALL_MM;
+    var tw = BLOCK_WALL_MM + (blockJitter || 0), ew = BLOCK_WALL_MM + (blockJitter || 0);
     var yP0 = L - pl;                       // inner end of the pocket
     var yS0 = yP0 - ew;                     // outer face of the shell's end wall
     var xs = ph + tw;                       // outer face of the shell's side walls

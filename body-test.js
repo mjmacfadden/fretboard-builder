@@ -895,6 +895,81 @@ function checkTabs(r, p, tag) {
   console.log(`Body R ok: ${n} builds (6 styles x round / square pocket corners x plate-wells / neck brace / screw top + access / left-handed T-Style): pocket and block corners follow the setting, watertight, one piece, support-free, tabs keep their rim`);
 }
 
+// === Body S: Graduated holes (a column of round holes, shrinking towards the bridge) ===
+{
+  const SB = require('./soundboard.js');
+  assert.ok(SB.HOLE_STYLES.some(h => h[0] === 'graduated' && h[1] === 'Graduated holes'), 'S: style listed as "Graduated holes"');
+  const ptSeg = (px, py, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1; const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / l2)); return Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy); };
+  const distTo = (polys, x, y) => Math.min.apply(null, polys.map(pp => Math.min.apply(null, pp.map((a, i) => ptSeg(x, y, a, pp[(i + 1) % pp.length])))));
+  const inPoly = (polys, x, y) => polys.reduce((w, pp) => { let c = false; for (let i = 0, j = pp.length - 1; i < pp.length; j = i++) if ((pp[i][1] > y) !== (pp[j][1] > y) && x < (pp[j][0] - pp[i][0]) * (y - pp[i][1]) / (pp[j][1] - pp[i][1]) + pp[i][0]) c = !c; return c ? w + 1 : w; }, 0) % 2 === 1;
+  let n = 0, shifted = 0, minMargin = Infinity;
+  B.STYLE_KEYS.forEach(k => {
+    const m = B.build(B.styleParams(k)).meta, shelfW = m.shelf.widthMm;
+    [{}, { holeSide: 'treble' }, { pickup: 'single', pickupCount: 2 }, { holeCount: 5 }, { holeCount: 2, holeSizeMm: 25 }, { holeShrink: 0.5, holeSpacingMm: 12 }, { kerfMm: 0.25 }].forEach(o => {
+      const sb = SB.build(m, Object.assign({ soundHole: 'graduated' }, o)), h = sb.hole, tag = `S: ${k} ${JSON.stringify(o)}`;
+      const cnt = o.holeCount || 3, shr = o.holeShrink || 0.69;
+      assert.strictEqual(h.count, cnt, `${tag}: ${cnt} holes`);
+      assert.ok(h.fitted && sb.warnings.length === 0, `${tag}: placed with no warning (${sb.warnings.join(' | ').slice(0, 120)})`);
+      // sizes: largest first (1.3in by default, only reduced if the body needs it), each the shrink ratio of the one before
+      for (let i = 1; i < cnt; i++) approx(h.sizesMm[i] / h.sizesMm[i - 1], shr, 1e-9, `${tag}: hole ${i + 1} is the shrink ratio of hole ${i}`);
+      if (!o.holeSizeMm) assert.ok(h.sizesMm[0] <= 1.3 * IN + 1e-9 && h.sizesMm[0] >= 0.7 * 1.3 * IN - 1e-9, `${tag}: largest ${h.sizesMm[0].toFixed(1)} mm (1.3in, reduced only to fit)`);
+      else approx(h.sizesMm[0], o.holeSizeMm, 1e-9, `${tag}: largest = the size set`);
+      if (!o.holeShrink && !o.holeSizeMm && !o.holeCount) approx(h.sizesMm[0], 1.3 * IN, 0.01, `${tag}: default 1.3in`);
+      // one column parallel to the strings, on the chosen side, evenly spaced (equal gaps between the edges), shrinking towards the tail
+      const side = o.holeSide === 'treble' ? 1 : -1;
+      h.centres.forEach((c, i) => {
+        approx(c[0], h.centres[0][0], 1e-9, `${tag}: column parallel to the strings`);
+        assert.ok(c[0] * side > 0, `${tag}: on the ${o.holeSide || 'bass'} side`);
+        if (i) {
+          assert.ok(c[1] < h.centres[i - 1][1], `${tag}: shrinking towards the bridge`);
+          const gap = h.centres[i - 1][1] - c[1] - h.sizesMm[i - 1] / 2 - h.sizesMm[i] / 2;
+          approx(gap, h.spacingMm, 1e-6, `${tag}: equal gap ${gap.toFixed(2)} mm between edges`);
+        }
+      });
+      if (o.holeSpacingMm) approx(h.spacingMm, o.holeSpacingMm, 1e-9, `${tag}: spacing as set`);
+      if (h.shifted && (h.shifted.yMm || h.shifted.xMm)) shifted++;
+      // margins, measured independently from the finished geometry
+      const op = m.topPanel.opening, bf = m.topPanel.blockFootprint;
+      h.centres.forEach((c, i) => {
+        const r = h.sizesMm[i] / 2;
+        assert.ok(inPoly(op, c[0], c[1]), `${tag}: hole ${i + 1} on the top`);
+        const dR = distTo(op, c[0], c[1]) - r, need = shelfW + 3;
+        assert.ok(dR >= need - 0.06, `${tag}: hole ${i + 1} ${dR.toFixed(2)} mm from the rim line (needs ${need})`);
+        const dB = inPoly(bf, c[0], c[1]) ? -1 : distTo(bf, c[0], c[1]) - r;
+        assert.ok(dB >= 3 - 0.06, `${tag}: hole ${i + 1} ${dB.toFixed(2)} mm from the neck block / notch (needs 3)`);
+        minMargin = Math.min(minMargin, dR - need, dB - 3);
+        (m.screwTop ? m.screwTop.screws : []).forEach(sc => assert.ok(Math.hypot(sc.x - c[0], sc.y - c[1]) - r - m.screwTop.headMm / 2 >= 3 - 0.06, `${tag}: hole ${i + 1} clear of the screw heads`));
+        // the notch itself (the neck's width + fit)
+        assert.ok(Math.abs(c[0]) - r >= m.pocket.nominalWidthMm / 2 + 3 - 0.06 || c[1] < m.pocket.y0 - 3, `${tag}: hole ${i + 1} clear of the neck notch`);
+      });
+      // laser: every inner cut is kerf/2 smaller all round (diameter - kerf)
+      h.centres.forEach((c, i) => {
+        const cut = sb.layers.inner.find(pp => { const bx = bounds2(pp); return Math.abs((bx[0] + bx[2]) / 2 - c[0]) < 0.05 && Math.abs((bx[1] + bx[3]) / 2 - c[1]) < 0.05; });
+        assert.ok(cut, `${tag}: cut path for hole ${i + 1}`);
+        const bx = bounds2(cut);
+        approx(bx[2] - bx[0], h.sizesMm[i] - sb.kerfMm, 0.01, `${tag}: hole ${i + 1} drawn kerf narrower`);
+      });
+      // pickups (auto position) stay clear
+      if (sb.pickups) assert.ok(!sb.problems.some(p => /pickup-hole|pickup-block|pickup-shelf/.test(p.kind)), `${tag}: pickups clear of the holes`);
+      n++;
+    });
+  });
+  function bounds2(pp) { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; pp.forEach(q => { a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); d = Math.max(d, q[1]); }); return [a, b, c, d]; }
+  // by hand: exact position, no nudging
+  const par = B.build(B.styleParams('parlor')).meta, byHand = SB.build(par, { soundHole: 'graduated', holeXMm: 40, holeYPct: 70, holeSide: 'treble' });
+  approx(byHand.hole.centres[0][0], 40, 1e-9, 'S: X by hand (distance from the centreline, treble side)');
+  approx(byHand.hole.centres[0][1], 0.7 * par.L, 1e-6, 'S: Y by hand (centre of the largest hole)');
+  // impossible: warned, not hidden
+  const lp = B.build(B.styleParams('license-plate')).meta;
+  const bad = SB.build(lp, { soundHole: 'graduated', holeSizeMm: 80, holeCount: 6, holeShrink: 0.95, holeXMm: -60, holeYPct: 50 });
+  assert.ok(!bad.hole.fitted && bad.warnings.some(w => /Graduated holes: there is no spot/.test(w)), 'S: impossible placement warned');
+  assert.ok(bad.problems.length > 0, 'S: ... and the collision checks flag it');
+  // an oversized automatic column on a small top is shrunk to fit
+  const small = SB.build(lp, { soundHole: 'graduated', holeCount: 6 });
+  assert.ok(small.hole.fitted ? small.hole.sizesMm[0] < 1.3 * IN || small.hole.shifted.yMm >= 0 : small.warnings.some(w => /Graduated holes/.test(w)), 'S: six-hole column fits or is flagged');
+  console.log(`Body S ok: ${n} graduated-hole soundboards (6 bodies x sides / pickups / counts / sizes / spacing / kerf): 1.3in largest, shrink ratio, equal gaps, one column parallel to the strings, >= shelf + 3 mm from the rim, >= 3 mm from the neck block / notch and screw heads, cuts kerf-narrower; ${shifted} nudged to clear; impossible placements warned (worst margin over need ${minMargin.toFixed(2)} mm)`);
+}
+
 // === Body K: random shapes stay watertight ==================================
 {
   let seed = 20261113;

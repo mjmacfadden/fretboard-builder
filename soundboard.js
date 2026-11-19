@@ -51,6 +51,8 @@
     holeCount: 0,            // ports / rays / petals / slashes; 0 = automatic
     holeSpacingMm: 0,        // between the two f-holes, or between ports; 0 = automatic
     holeAngleDeg: null,      // tilt; null = automatic
+    holeShrink: 0,           // graduated holes: each hole this fraction of the one before (0.3-1); 0 = automatic (0.69)
+    holeSide: 'bass',        // graduated holes: which side of the centreline the column sits on (bass | treble)
     kerfMm: 0.18,            // laser kerf (cut width), CO2 on 1/8" ply: about 0.15-0.2
     pressFitMm: 0.05,        // interference per side at the rim (finished top this much bigger)
     neckFitMm: 0,            // neck notch, per side: + = looser, - = snug (interference); 0 = exactly the nominal neck width
@@ -78,8 +80,14 @@
     ['ports', 'Small ports'],
     ['rosette', 'Filigree rosette'],
     ['crescent', 'Crescent'],
-    ['wave', 'Wave slot']
+    ['wave', 'Wave slot'],
+    ['graduated', 'Graduated holes']
   ];
+  // Graduated holes: the defaults come from a three-hole ukulele-style top: a
+  // column of round holes parallel to the strings on the upper bout, about
+  // 1.3", 0.9", 0.6" across, getting smaller towards the bridge, evenly
+  // and closely spaced.
+  var GRAD = { count: 3, sizeMm: 1.3 * IN, shrink: 0.69, gapOfSize: 0.56, fromNeckEndMm: 2.2 * IN, xOfWidth: 0.25, minShrinkFit: 0.7 };
   var F_VARIANTS = [['classic', 'Classic (electric)'], ['violin', 'Violin'], ['ornamental', 'Ornamental']];
 
   // Pickup cutouts in the top (length across the strings x width along
@@ -289,6 +297,42 @@
         out.push(circ(pp[0], pp[1], size / 2));
       }
       used.count = n; used.spacingMm = sp;
+    } else if (st === 'graduated') {
+      // a column of round holes along the strings, largest nearest the neck,
+      // shrinking towards the bridge; equal gaps between the edges
+      n = o.holeCount > 0 ? Math.max(1, Math.min(8, Math.round(o.holeCount))) : GRAD.count;
+      var shrink = o.holeShrink > 0 ? Math.max(0.3, Math.min(1, o.holeShrink)) : GRAD.shrink;
+      var side = o.holeSide === 'treble' ? 1 : -1;
+      var autoSize = !(o.holeSizeMm > 0), autoX = o.holeXMm === null || o.holeXMm === undefined || o.holeXMm === '' || !isFinite(Number(o.holeXMm));
+      var autoGap = !(o.holeSpacingMm > 0), autoY = Y === null;
+      function column(d1, x, y1) {
+        var gp = autoGap ? GRAD.gapOfSize * d1 : o.holeSpacingMm, cs = [], y = y1, d = d1;
+        for (var gi = 0; gi < n; gi++) {
+          cs.push({ x: x, y: y, d: d });
+          var dn = d * shrink; y -= d / 2 + gp + dn / 2; d = dn;
+        }
+        return { gap: gp, circles: cs, paths: cs.map(function (c) { return circ(c.x, c.y, c.d / 2, 64); }) };
+      }
+      var d1 = autoSize ? GRAD.sizeMm : o.holeSizeMm, col = null, fitted = false, tries = 0;
+      var yStart = autoY ? L - GRAD.fromNeckEndMm : Y;
+      var xStart = side * (autoX ? GRAD.xOfWidth * W(yStart) : Math.abs(Number(o.holeXMm)));
+      var shrinkSteps = autoSize ? [1, 0.96, 0.92, 0.88, 0.84, 0.8, 0.76, 0.72, GRAD.minShrinkFit] : [1];
+      for (var si = 0; si < shrinkSteps.length && !fitted; si++) {
+        var dd1 = d1 * shrinkSteps[si];
+        for (var dyy = 0; dyy <= (autoY ? 0.5 * L : 0) && !fitted; dyy += 2) {
+          for (var dxx = 0; dxx <= (autoX ? 60 : 0) && !fitted; dxx += 3) {
+            var xx = xStart - side * dxx, cand = column(dd1, xx, yStart - dyy);
+            tries++;
+            if (!ctx.fits || ctx.fits(cand.paths)) { col = cand; fitted = true; d1 = dd1; }
+          }
+        }
+        if (!autoY && !autoX) break;
+      }
+      if (!fitted) col = column(autoSize ? GRAD.sizeMm : o.holeSizeMm, xStart, yStart);   // nowhere safe: the plain placement, flagged
+      out = col.paths; size = col.circles[0].d; cx = col.circles[0].x; cy = col.circles[0].y; ang = 0;
+      used.count = n; used.spacingMm = col.gap; used.shrink = shrink; used.side = side < 0 ? 'bass' : 'treble'; used.fitted = fitted;
+      used.sizesMm = col.circles.map(function (c) { return c.d; }); used.centres = col.circles.map(function (c) { return [c.x, c.y]; });
+      used.shifted = autoY || autoX ? { yMm: yStart - cy, xMm: Math.abs(xStart) - Math.abs(cx) } : null;
     } else if (st === 'wave') {
       size = o.holeSizeMm > 0 ? o.holeSizeMm : Math.max(50, Math.min(130, 0.34 * L));
       cy = Y !== null ? Y : 0.5 * L;
@@ -335,7 +379,7 @@
   function withDefaults(o) {
     var out = {};
     Object.keys(DEFAULTS).forEach(function (k) { out[k] = (o && o[k] !== undefined && o[k] !== '') ? o[k] : DEFAULTS[k]; });
-    ['holeSizeMm', 'holeYPct', 'holeCount', 'holeSpacingMm', 'kerfMm', 'pressFitMm', 'neckFitMm', 'pickupCount', 'pickupYPct', 'pickupXMm', 'pickupSpacingMm',
+    ['holeSizeMm', 'holeYPct', 'holeCount', 'holeSpacingMm', 'holeShrink', 'kerfMm', 'pressFitMm', 'neckFitMm', 'pickupCount', 'pickupYPct', 'pickupXMm', 'pickupSpacingMm',
       'pickupAngleDeg', 'pickupLengthMm', 'pickupWidthMm', 'pickupCornerMm'].forEach(function (k) { out[k] = Number(out[k]) || 0; });
     out.pickupScrews = out.pickupScrews === true || out.pickupScrews === 'true';
     if (!PICKUPS[out.pickup]) out.pickup = 'none';
@@ -343,6 +387,7 @@
     out.calibration = !(out.calibration === false || out.calibration === 'false');
     out.plateMarks = out.plateMarks === true || out.plateMarks === 'true';
     if (!HOLE_STYLES.some(function (h) { return h[0] === out.soundHole; })) out.soundHole = 'none';
+    out.holeSide = out.holeSide === 'treble' ? 'treble' : 'bass';
     if (!F_VARIANTS.some(function (h) { return h[0] === out.fVariant; })) out.fVariant = 'classic';
     out.kerfMm = Math.max(0, Math.min(1, out.kerfMm));
     out.pressFitMm = Math.max(-0.5, Math.min(0.5, out.pressFitMm));
@@ -398,12 +443,20 @@
     }
     var plateSlots = plate.map(function (q) { return P(slotPts(q.x, q.y, PLATE.slotLongMm, PLATE.slotShortMm)); });
 
-    // the sound hole design
-    var h = holes(o, ctx), H = h.paths;
-
     var land = grow(opening, -(shelfW + GLUE_MARGIN_MM));        // holes must stay inside this
     var blockKeep = grow(block, GLUE_MARGIN_MM);
     var headKeep = screwHeads.length ? grow(union(screwHeads), GLUE_MARGIN_MM) : [];
+    // safe placement for the graduated holes: inside the glue land, clear of
+    // the neck block / notch and the screw heads
+    var keepOut = headKeep.length ? union(blockKeep.concat(headKeep)) : blockKeep;
+    ctx.fits = function (paths) {
+      var pp = union(paths);
+      return area(diff(pp, land)) < 0.05 && area(inter(pp, keepOut)) < 0.05;
+    };
+
+    // the sound hole design
+    var h = holes(o, ctx), H = h.paths;
+    if (o.soundHole === 'graduated' && h.used.fitted === false) warnings.push('Graduated holes: there is no spot on this body that keeps them ' + GLUE_MARGIN_MM + ' mm clear of the glue shelf (' + (shelfW + GLUE_MARGIN_MM).toFixed(0) + ' mm in from the rim), the neck block and notch, and the screw heads at this size and spacing. Make the holes smaller, lower the count, reduce the shrink ratio or spacing, or set the position by hand; the checks below show what collides.');
 
     // pickup cutouts
     var PU = [], puScrews = [], pk = null;

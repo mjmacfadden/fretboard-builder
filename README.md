@@ -272,8 +272,25 @@ the fretboard builder.
   notch, the top screw holes (screw-on top), the sound hole and pickups.
   - **Sound holes**: none, round, single f-hole (classic, violin or
     ornamental), two f-holes, slash (cat's-eye), starburst cluster, small
-    ports, filigree rosette, crescent, wave slot. Size, position, count,
+    ports, filigree rosette, crescent, wave slot, graduated holes. Size, position, count,
     spacing and angle are adjustable (blank = automatic for the body).
+  - **Graduated holes**: a column of round holes parallel to the strings
+    on the upper bout, off to one side, shrinking towards the bridge (from a
+    three-hole ukulele-style top). Defaults: **3 holes, 1.3″ (33 mm) largest,
+    each 0.69 × the one before (about 1.3″ / 0.9″ / 0.6″), 0.56 × the
+    largest between the edges (18.5 mm), bass side**, the largest centred
+    about 2.2″ from the neck end of the body and a quarter of the body width
+    off the centreline. Adjustable: *Count* (1–8), *Size* (largest diameter),
+    *Shrink ratio* (0.3–1), *Spacing* (gap between the edges), *Across* (the
+    distance from the centreline; *Side* picks bass or treble), *Along* (the
+    largest hole's centre, % from the tail). Inner cuts are kerf-compensated
+    like every other hole (drawn kerf/2 smaller all round). With the
+    position blank, the column slides along the body (then in towards the
+    centreline, then down to 70 % in size) until every hole keeps the glue
+    shelf + 3 mm off the rim and 3 mm off the neck block, the notch and the
+    screw heads; automatic pickups then keep clear of it. If nothing fits
+    (or a position you typed collides) the soundboard tab shows a warning
+    with the collisions. Works on every body style, T-Style included.
   - **Pickup cutouts**: 1–3 side by side, with position, spacing and
     slant. Presets (cutout length across the strings × width, corner
     radius; the depth a typical pickup of the kind needs below the top):
