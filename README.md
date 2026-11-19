@@ -238,8 +238,11 @@ the fretboard builder.
   beam's kerf leaves a small radius in a square notch, so the soundboard
   corner will be slightly rounded, and the neck's own square corners need
   a small relief or a file.
-- **Neck screws**: four #8 wood screws up through the back floor and the
-  block, either through a back plate on the back face (screw = plate +
+- **Neck screws**: four **#10** (default) or **#8** wood screws up through the back floor and the
+  block. The *Neck screw size* setting sets the clearance hole: **5.2 mm for #10** (shank 4.83 mm) and
+  4.6 mm for #8 (shank 4.17 mm); type a hole size to override it (the size then shows *custom*). The 16 mm
+  wells clear a #10 head and washer, and the 1.6 mm (#10) / 1.5 mm (#8) washer goes into the screw length.
+  either through a back plate on the back face (screw = plate +
   floor and block under the pocket + 19 mm bite) or from counterbored wells
   with washers / ferrules (washer + 25.4 mm of block + bite). Lengths are
   rounded up to ¼″: parlor 3¼″ (plate) or 2″ (wells), T-Style 2″ (plate;
@@ -253,7 +256,7 @@ the fretboard builder.
   into the ring. Turn it off and the back is solid.
 - **License plate** style: the standard US plate outline, **12″ × 6″ with
   ¼″ corners**, 2.5″ deep by default, at full size (304.8 mm + the 5 mm
-  margin is inside the 327.66 mm bed, so it is never scaled). The neck
+  margin is inside the 305 × 320 mm bed, so it is never scaled). The neck
   goes on a short end and the 12″ axis is the body length. Inside it is
   146.4 mm wide; the 54.4 mm solid neck block leaves 46 mm each side. With the
   access panel on, its 93 mm ring leaves only 26.7 mm each side, too
@@ -263,21 +266,26 @@ the fretboard builder.
   length, moving the opening, or no access panel.
 - **Styles**: parlor, small dreadnought style, round, cigar-box style, license plate, the
   **T-Style** single cutaway and Custom. The T-Style is a faithful uniform
-  copy of `t-style-body-outline.svg` at **12.9″ (327.66 mm) long**, aspect
-  ratio kept, 10.52″ wide, with the neck pocket (2.75″ × 1.5″, true size)
-  at the position of the marker rectangle in the drawing; the only addition
-  to his outline is a 3 mm wall beside the pocket on the bass side (the
-  cutaway side stays open, as in his notch drawing). It is **not** scaled to fit the bed by default.
-  Depth and all sizes stay adjustable; left-handed mirrors the cutaway.
-- **Bed fit**: the whole body must fit the bed (12.9″ by default) less a
-  **5 mm margin**. The 12.9″ T-Style needs 332.7 mm against a 327.66 mm
-  bed, so it shows a warning with the real numbers and the options: margin
-  to 0 (it fits exactly, no brim room), a bigger bed, or *scale to fit*
-  (98.5%). If a style is too big it is **not split**: only the
-  outline is scaled down uniformly until it fits; the pocket, wall, floor,
-  shelf and screw holes stay true size. The T-Style (12.9″ × 10.52″ drawn, **kept at 12.9″** by its preset: *Scale to fit the bed* off)
-  would land at **12.70″ × 10.36″** (98.5%) if you turn on *scale to fit*; the small dreadnought style
-  (12.75″) at 12.70″; the parlor (12.5″ × 9.5″) fits unscaled.
+  copy of `t-style-body-outline.svg` (**12.9″ = 327.66 mm long** and 10.52″ wide
+  at 100%, aspect ratio kept), with the neck pocket (2.75″ × 1.5″, **true
+  size, never scaled**) at the position of the marker rectangle in the
+  drawing: flush with the neck end, centred on the notch's centre line, open on the
+  cutaway side; the only addition to his outline is a 3 mm wall beside the pocket on the
+  bass side. By default the outline is scaled uniformly to fit the print bed
+  (see *Bed fit*): **97.05 %, 318.0 × 259.3 mm** on the default H2C bed (right nozzle). Depth and all sizes stay
+  adjustable; left-handed mirrors the cutaway.
+- **Bed fit**: the print bed is a setting: **Bambu H2C, right nozzle, 305 × 320 mm** by default
+  (from Bambu Lab's H2C spec page: one nozzle prints 305 × 320 × 325 mm on the right and 325 × 320 × 320 mm
+  on the left; both nozzles share 300 × 320 mm; 330 × 320 mm is the full width of both).
+  The *Printer / print bed* list has a choice for each nozzle (right, left, both), the older 12.9″ square, or any custom size.
+  The whole body must fit the bed less a **2 mm total margin** (1 mm a side, no brim; per bed preset, editable, 5 mm for the 12.9″ square) (usable 303 × 318 mm on the right nozzle); the body's
+  long side lies along the bed's long side, the 320 mm (front-to-back, Y) axis, which gives the largest scale
+  (97.05 %; length along the 305 mm side would give only 92.5 %). The app says so next to the bed size. *Outline size* is an explicit setting: **Fit the bed** (default: only
+  shrinks the outline as far as needed, uniformly), **100 %** (the drawing's own size; T-Style 12.9″ needs
+  332.7 × 272.2 mm with the margin, so on the H2C it warns with the real numbers and the options) or a
+  custom %. A style that is too big is **not split**: only the outline is scaled; the pocket, wall, floor,
+  shelf and screw holes stay true size. On the default bed the T-Style lands at **12.52″ × 10.21″
+  (318.0 × 259.3 mm, 97.05 %)** (left nozzle: 323 × 263.4 mm, 98.58 %); the small dreadnought style (12.75″) comes down to 12.52″ (98.2 %); the parlor (12.5″) fits unscaled.
 - **Soundboard tab**: the preview has **Body** and **Soundboard** tabs. The
   soundboard is the laser-cut ⅛″ ply top that presses into the opening
   above the shelf, drawn in 2D for the chosen body, with the neck pocket
@@ -288,9 +296,11 @@ the fretboard builder.
     **Lightning bolt** and **Perforated gradient**. Size, position, count,
     spacing and angle are adjustable (blank = automatic for the body).
   - **Slim F-hole / Lightning bolt**: the two outlines from the T-Style
-    drawing, imported path for path (area within 0.4 %, edges within 0.06 mm
+    drawing, imported path for path (the F-hole: round ends, a bowl and a slit, about 114 × 36 mm;
+    the bolt: a long zig-zag with sharp corners, about 167 × 36 mm; a test checks each option's area and
+    proportions against its path, so the two cannot be swapped again) (area within 0.4 %, edges within 0.06 mm
     of the drawing). By default they sit as drawn (T-Style 12.9″ drawing,
-    scaled with other bodies, a left-handed T-Style mirrors them). *Size* =
+    position and size scaled with the outline, so 97.05 % on the default bed; a left-handed T-Style mirrors them). *Size* =
     the shape's length, *Across* / *Along* its centre, *Angle* turns it,
     *Mirror* flips it. Kerf-compensated like every hole; margins as for all
     holes (shelf + 3 mm off the rim, 3 mm off the neck block / notch /

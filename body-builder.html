@@ -266,14 +266,36 @@
     </label>
 
     <label>
-      Print bed size
-      <span class="row"><input type="number" id="bedIn" value="12.9" min="6" max="20" step="0.1"><span class="unit">in</span></span>
+      Printer / print bed
+      <select id="bedPreset">
+        <option value="h2c-right" selected>Bambu H2C, right nozzle: 305 × 320 mm (default)</option>
+        <option value="h2c-left">Bambu H2C, left nozzle: 325 × 320 mm</option>
+        <option value="h2c-both">Bambu H2C, both nozzles (shared area): 300 × 320 mm</option>
+        <option value="in129">12.9 in square (327.7 mm), the older setting</option>
+        <option value="custom">Custom size…</option>
+      </select>
     </label>
+    <p class="hint" id="bed-note">H2C figures from Bambu Lab's spec page: one nozzle prints 325 × 320 × 320 mm on the left (305 × 320 × 325 mm on the right); both nozzles share 300 × 320 mm, and the full width of both is 330 × 320 mm. The body's long side always lies along the longer side of the bed (the printer's 320 mm front-to-back axis), whichever nozzle you pick.</p>
+    <div id="bed-custom" hidden>
+      <label>Bed, long side
+        <span class="row"><input type="number" id="bedLongMm" value="320" min="100" max="1000" step="1"><span class="unit">mm</span></span></label>
+      <label>Bed, short side
+        <span class="row"><input type="number" id="bedShortMm" value="305" min="100" max="1000" step="1"><span class="unit">mm</span></span></label>
+    </div>
 
-    <label class="check">
-      <input type="checkbox" id="fitBed" checked>
-      Scale the outline to fit the bed <span class="hint">(pocket, wall, shelf and holes stay true size)</span>
+    <label>
+      Outline size
+      <select id="sizeMode">
+        <option value="fit" selected>Fit the bed (scale the outline down only as far as needed)</option>
+        <option value="full">100%: the drawing's own size (T-Style: 12.9 in long)</option>
+        <option value="custom">Custom %…</option>
+      </select>
+      <span class="hint">(a uniform scale of the outline only: the neck pocket, wall, shelf and holes stay true size)</span>
     </label>
+    <div id="scale-row" hidden>
+      <label>Outline scale
+        <span class="row"><input type="number" id="scalePct" value="100" min="40" max="150" step="0.1"><span class="unit">%</span></span></label>
+    </div>
 
     <details class="advanced">
       <summary>Advanced</summary>
@@ -347,8 +369,14 @@
         <span class="row"><input type="number" id="neckScrewSpanXIn" value="0.875" min="0.4" max="2" step="0.0625"><span class="unit">in</span></span></label>
       <label>Hole spacing along the neck
         <span class="row"><input type="number" id="neckScrewSpanYIn" value="1.75" min="0.5" max="3" step="0.0625"><span class="unit">in</span></span></label>
-      <label>Screw clearance hole <span class="hint">(4.6 mm suits #8 wood screws)</span>
-        <span class="row"><input type="number" id="neckScrewHoleMm" value="4.6" min="3" max="7" step="0.1"><span class="unit">mm</span></span></label>
+      <label>Neck screw size <span class="hint">(sets the clearance hole: 5.2 mm for #10, 4.6 mm for #8)</span>
+        <select id="neckScrewSize">
+          <option value="#10" selected>#10 wood screw (default)</option>
+          <option value="#8">#8 wood screw</option>
+          <option value="custom">Custom hole size</option>
+        </select></label>
+      <label>Screw clearance hole <span class="hint">(follows the size above; type a number to override it)</span>
+        <span class="row"><input type="number" id="neckScrewHoleMm" value="5.2" min="3" max="7" step="0.1"><span class="unit">mm</span></span></label>
       <label>Back plate thickness <span class="hint">(for the screw length)</span>
         <span class="row"><input type="number" id="plateThicknessMm" value="3" min="1" max="8" step="0.5"><span class="unit">mm</span></span></label>
       <label>Screw bite into the neck
@@ -383,8 +411,8 @@
         <span class="row"><input type="number" id="coverScrewClearMm" value="2.8" min="1.5" max="5" step="0.1"><span class="unit">mm</span></span></label>
 
       <h3>Print bed</h3>
-      <label>Bed margin <span class="hint">(the body is kept this much shorter and narrower than the bed)</span>
-        <span class="row"><input type="number" id="bedMarginMm" value="5" min="0" max="30" step="0.5"><span class="unit">mm</span></span></label>
+      <label>Bed margin, total per axis <span class="hint">(the body is kept this much shorter and narrower than the bed, split between the two sides: 2 mm = 1 mm each side. Picking a bed sets it: 2 mm for the H2C, 5 mm for the 12.9 in square; edit it freely after)</span>
+        <span class="row"><input type="number" id="bedMarginMm" value="2" min="0" max="30" step="0.5"><span class="unit">mm</span></span></label>
     </details>
 
     <div id="downloads">

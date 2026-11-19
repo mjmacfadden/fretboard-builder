@@ -171,7 +171,7 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
   ['pocketWallMm', 'pocketEndWallMm', 'pocketFloorMm', 'ribMm', 'bossWallMm', 'tieHeightMm'].forEach(k =>
     assert.ok(!(k in B.DEFAULTS), `A: shell-block parameter ${k} removed`));
   assert.strictEqual(B.DEFAULTS.neckScrewMode, 'plate', 'A: back plate (no wells) by default');
-  assert.strictEqual(B.DEFAULTS.bedMarginMm, 5, 'A: 5 mm bed margin');
+  assert.strictEqual(B.DEFAULTS.bedMarginMm, 2, 'A: 2 mm total bed margin (1 mm a side)');
   assert.strictEqual(B.DEFAULTS.wallMm, 3, 'A: 3 mm walls');
   assert.strictEqual(B.WALL_MIN_MM, 2, 'A: 2 mm minimum wall');
   assert.strictEqual(B.DEFAULTS.neckBlockRibs, false, 'A: neck block ribs (the neck block brace) off by default');
@@ -227,17 +227,37 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
 
 // === Body C: T-Style at 12.9in (his outline), bed fit options =================
 {
-  const bed = 12.9 * IN, lim = bed - 5;
-  const t = build('t-style-false-plate'), m = t.meta;
-  // the style keeps the spec length: no silent shrinking
-  assert.ok(!m.scaled && m.outlineScale === 1, 'C: T-Style outline not scaled by default');
+  const bed = 12.9 * IN, lim = 320 - 2;
+  // default: the Bambu H2C (right nozzle) bed, 305 x 320 mm, less the 2 mm total margin (1 mm a side) = 303 x 318 mm, the body's length along the 320 mm side: a uniform scale of his outline, no warning
+  const d0 = B.DEFAULTS;
+  assert.ok(d0.bedMm === 305 && d0.bedWidthMm === 320 && d0.bedMarginMm === 2 && d0.fitBed === true && d0.outlineScalePct === 100, 'C: default bed is the H2C right nozzle 305 x 320, margin 2 total, fit the bed');
+  const dflt = build('t-style-false-plate'), dm = dflt.meta;
+  assert.ok(dm.scaled && dm.fitsBed && dflt.warnings.length === 0, 'C: T-Style default fits the H2C bed with no warning');
+  approx(dm.outlineScale, 318 / bed, 1e-5, 'C: T-Style default scale = 318 / 327.66 = 97.05%');
+  approx(dm.lengthMm, 318, 0.001, 'C: T-Style default 318 mm long (the 320 mm side less the 2 mm margin)');
+  approx(dm.widthMm, 10.52 * IN * 318 / bed, 0.1, 'C: ... 259 mm wide, his aspect ratio');
+  assert.ok(dm.widthMm <= 303 && dm.bedMm === 320 && dm.bedWidthMm === 305 && dm.bedOrientation.lengthAlongMm === 320 && dm.bedOrientation.printerAxis === 'Y', 'C: ... inside the 303 mm usable width, length along the 320 mm (Y) side');
+  // the orientation that gives the largest scale: length along 320 (97.05%), not along 305 (92.5%)
+  assert.ok(dm.outlineScale > (305 - 2) / bed + 0.03, 'C: the longer bed side takes the body length (97.05% against 92.5% the other way)');
+  // other nozzles
+  [['left nozzle 325 x 320', 325, 320, 323 / bed], ['both nozzles 300 x 320', 300, 320, 318 / bed], ['right nozzle 305 x 320', 305, 320, 318 / bed]].forEach(([nm, a, b, sc]) => { const q = B.build(P('t-style', { bedMm: a, bedWidthMm: b })).meta; approx(q.outlineScale, sc, 1e-5, `C: T-Style on the H2C ${nm}: scale`); assert.ok(q.fitsBed, `C: ... fits`); });
+  approx(dm.naturalLengthMm, 12.9 * IN, 0.01, 'C: T-Style drawn at 12.9in');
+  approx(dm.pocket.lengthMm, 2.75 * IN, 1e-9, 'C: scaled T-Style pocket still 2.75in long'); approx(dm.pocket.widthMm, 1.5 * IN + 0.3, 1e-9, 'C: ... and 1.5in wide');
+  approx(dm.wallMm, 3, 1e-9, 'C: wall unscaled'); approx(dm.shelf.widthMm, 7, 1e-9, 'C: shelf unscaled');
+  const bd = bounds(dflt.body);
+  assert.ok(bd[4] - bd[1] <= 318.001 && bd[3] - bd[0] <= 303.001, 'C: the default T-Style mesh (every feature, tabs and rim included) is inside the 303 x 318 mm usable area');
+  // 100% (his drawing's size, 12.9in): selectable, warns with the real numbers and the options on the H2C bed
+  const t = build('t-style-false-plate-100', P('t-style', { fitBed: false })), m = t.meta;
+  assert.ok(!m.scaled && m.outlineScale === 1, 'C: T-Style 100% not scaled');
   approx(m.lengthMm, 12.9 * IN, 0.01, 'C: T-Style 12.9in long');
-  approx(m.naturalLengthMm, 12.9 * IN, 0.01, 'C: T-Style drawn at 12.9in');
   approx(m.widthMm / IN, 10.52, 0.01, 'C: T-Style 10.52in wide (his aspect ratio)');
-  assert.ok(!m.fitsBed && t.warnings.some(w => /does not fit the 12\.90″ \(327\.7 mm\) bed with a 5 mm margin: it needs 332\.7 mm.*Options/.test(w)), 'C: T-Style warns with the real numbers and the options');
+  assert.ok(!m.fitsBed && t.warnings.some(w => /does not fit the 320 × 305 mm bed with a 2 mm margin: it needs 329\.7 × 269\.2 mm.*Options/.test(w)), 'C: T-Style at 100% warns with the real numbers and the options');
+  const sq = B.build(P('t-style', { fitBed: false, bedMm: bed, bedWidthMm: bed, bedMarginMm: 0 }));
+  assert.ok(sq.meta.fitsBed && !sq.meta.scaled && !sq.warnings.some(w => /does not fit/.test(w)), 'C: 100% fits the 12.9in square bed with margin 0');
+  const pc = B.build(P('t-style', { fitBed: false, outlineScalePct: 90 }));
+  approx(pc.meta.lengthMm, 0.9 * 12.9 * IN, 0.01, 'C: a custom 90% outline'); assert.ok(pc.meta.fitsBed, 'C: ... fits');
   const b0 = bounds(t.body);
   approx(b0[4] - b0[1], 12.9 * IN, 0.01, 'C: the T-Style mesh is 12.9in long');
-  assert.ok(b0[4] - b0[1] <= bed + 0.01 && b0[3] - b0[0] <= bed, 'C: ... and still inside the bed itself');
   // fidelity: his path (sampled densely and independently here), uniformly scaled
   const D = 'M814.57,506.07c-13.33,15.22-34.93,69.28,38.53,115.61,42.39,26.73,97.73,24.06,97.73,72.12,0,37.82-48.46,60.81-106.19,60.81-114.58-7.26-153.26-57.69-213.83-60.07-45.27-1.78-114.72,28.21-174.6,60.73-110.3,50.85-190.81,55.59-253.99,43.02-20.92-4.16-49.38-20.42-75.46-40.38-61.61-47.13-81.46-168.17-87.85-241.27-.02-.15-.03-.3-.04-.45v-177.63c.05-.63.11-1.27.16-1.92,5.2-60.3,18.96-150.47,55.37-205.37,57.51-79.17,160.36-122.54,361.81-29.68,59.88,32.52,129.33,62.51,174.6,60.73,60.57-2.38,99.25-52.82,213.83-60.07,139.08-2.37,114.68,120.45,75.54,178.14-45.65,67.29,44.49,77.21,44.49,91.04v108h-17.26l-5.22.1s-31.97-.1-64.14-.1-53.78,15.56-63.48,26.64Z';
   const ref = (() => {
@@ -264,7 +284,7 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
   const k = 12.9 * IN / (rx1 - rx0);
   // builder frame: along = (x - x0) k, across = (y - yc) k, yc = the pocket marker's centre line (his cls-2: y 371.43..479.43)
   const yc = (371.43 + 479.43) / 2;
-  const mine = B.outlinePoints(B.shapeOf(P('t-style', { fitBed: false })));
+  const mine = B.outlinePoints(B.shapeOf(P('t-style', { fitBed: false })));  // (100%)
   const refMm = ref.map(q => [(q[1] - yc) * k, (q[0] - rx0) * k]);
   // every point of his outline is within the wall added round the pocket of mine; max distance both ways
   const dist = (pt, poly) => { let d = Infinity; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length]; const dx = b[0] - a[0], dy = b[1] - a[1]; let t2 = ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / (dx * dx + dy * dy || 1); t2 = Math.max(0, Math.min(1, t2)); d = Math.min(d, Math.hypot(pt[0] - a[0] - t2 * dx, pt[1] - a[1] - t2 * dy)); } return d; };
@@ -278,28 +298,19 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
   assert.ok(worstMine < B.DEFAULTS.wallMm + 0.1, `C: the T-Style outline is his plus at most the ${B.DEFAULTS.wallMm} mm pocket wall (worst ${worstMine.toFixed(2)} mm)`);
   assert.ok(farMine === 0 || farMine > m.L - 2.75 * IN - B.DEFAULTS.wallMm - 1, 'C: ... and only beside the pocket');
   approx(m.pocket.y0, m.L - 2.75 * IN, 1e-6, 'C: pocket at his marker (right end flush with the neck end, centred on it)');
-  // options: scale to fit, or a bed margin that fits
-  const fit = B.build(P('t-style', { fitBed: true }));
-  assert.ok(fit.meta.scaled && fit.meta.fitsBed, 'C: scale-to-fit still available');
-  approx(Math.max(fit.meta.lengthMm, fit.meta.widthMm), lim, 0.05, 'C: ... lands on the bed less the 5 mm margin');
-  approx(fit.meta.lengthMm / IN, 12.70, 0.005, 'C: ... 12.70in long');
-  const m0 = B.build(P('t-style', { bedMarginMm: 0 }));
-  assert.ok(m0.meta.fitsBed && !m0.meta.scaled && !m0.warnings.some(w => /does not fit/.test(w)), 'C: margin 0 fits the 12.9in bed at full size');
-  // true-size parts: pocket, wall, shelf, holes
+  const fit = dflt;
+  approx(Math.max(fit.meta.lengthMm, fit.meta.widthMm), lim, 0.05, 'C: ... lands on the bed less the 2 mm margin');
   approx(m.pocket.lengthMm, 2.75 * IN, 1e-6, 'C: T-Style pocket 2.75in long');
   approx(m.pocket.widthMm, 1.5 * IN + 0.3, 1e-6, 'C: T-Style pocket 1.5in (+fit)');
-  approx(fit.meta.pocket.lengthMm, 2.75 * IN, 1e-6, 'C: scaled T-Style pocket still 2.75in long');
-  approx(m.wallMm, 3, 1e-9, 'C: wall unscaled');
-  approx(m.shelf.widthMm, 7, 1e-9, 'C: shelf unscaled');
   const par = build('parlor-false-plate').meta;
-  assert.ok(!par.scaled && par.outlineScale === 1 && par.fitsBed, 'C: parlor fits unscaled');
+  assert.ok(!par.scaled && par.fitsBed, 'C: parlor (12.5in = 317.5 mm) fits the 318 mm unscaled');
   approx(par.lengthMm, 12.5 * IN, 1e-6, 'C: parlor full length');
   const sd = build('small-dread-false-plate').meta;
   assert.ok(sd.scaled && Math.abs(sd.lengthMm - lim) < 0.05, 'C: small dreadnought style (12.75in) scaled to the limit');
-  const small = B.build(P('parlor', { bedMm: 11 * IN }));
-  assert.ok(small.meta.scaled && small.meta.lengthMm <= 11 * IN - 5 + 1e-6, 'C: smaller bed scales the parlor too');
+  const small = B.build(P('parlor', { bedMm: 11 * IN, bedWidthMm: 11 * IN }));
+  assert.ok(small.meta.scaled && small.meta.lengthMm <= 11 * IN - 2 + 1e-6, 'C: smaller bed scales the parlor too');
   approx(small.meta.pocket.lengthMm, 2.75 * IN, 1e-9, 'C: ... with the pocket true size');
-  console.log(`Body C ok: T-Style = his outline at ${(m.lengthMm / IN).toFixed(2)}in x ${(m.widthMm / IN).toFixed(2)}in (max deviation ${worstRef.toFixed(3)} mm, plus the pocket wall), not scaled; warns it needs ${(m.lengthMm + 5).toFixed(1)} mm with the 5 mm margin; options: margin 0 or scale to ${(fit.meta.outlineScale * 100).toFixed(1)}%`);
+  console.log(`Body C ok: T-Style = his outline (100%: ${(m.lengthMm / IN).toFixed(2)}in x ${(m.widthMm / IN).toFixed(2)}in, max deviation ${worstRef.toFixed(3)} mm, plus the pocket wall); default = uniform ${(fit.meta.outlineScale * 100).toFixed(2)}% on the H2C right-nozzle bed (305 x 320 less 2 mm, length along the 320 side): ${fit.meta.lengthMm.toFixed(1)} x ${fit.meta.widthMm.toFixed(1)} mm, no warning; 100% warns with the options`);
 }
 
 // === Body D: neck pocket: 2.75 x 1.5in, 1/4in corners, floor 0.9in down ===
@@ -394,6 +405,89 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
   console.log('Body F ok: every slab within one 0.4 mm step of the one below (no supports), covers narrow upwards, wells = only bridges');
 }
 
+// === Body 1: preview zoom and reset-view button ===============================
+{
+  const PV = require('./preview.js');
+  // pinch (ctrlKey) vs mouse wheel: same delta, pinch at least 2x as strong (in log zoom), both clamped, line / page modes sane
+  [1, 2, 5, 10, 20].forEach(d => {
+    const w = PV.wheelZoomFactor(-d, 0, false), c = PV.wheelZoomFactor(-d, 0, true);
+    assert.ok(w > 1 && c > 1 && Math.log(c) >= 2 * Math.log(w) - 1e-12, `1: pinch factor >= 2x the wheel factor for delta ${d} (${c.toFixed(4)} vs ${w.toFixed(4)})`);
+    assert.ok(PV.wheelZoomFactor(d, 0, true) < 1 && Math.abs(PV.wheelZoomFactor(d, 0, true) * c - 1) < 1e-9, `1: pinch out is the exact inverse of pinch in (${d})`);
+  });
+  approx(PV.wheelZoomFactor(-100, 0, false), Math.pow(1.0015, 100), 1e-12, '1: a plain wheel notch (100 px) is unchanged, about 16%');
+  assert.strictEqual(PV.wheelZoomFactor(-100000, 0, false), 1.25, '1: a huge wheel delta is clamped to 1.25');
+  assert.strictEqual(PV.wheelZoomFactor(100000, 0, false), 0.8, '1: ... and 0.8');
+  assert.ok(PV.wheelZoomFactor(-100000, 0, true) <= 1 / 0.7 + 1e-12 && PV.wheelZoomFactor(100000, 0, true) >= 0.7 - 1e-12, '1: a pinch event is clamped too');
+  assert.strictEqual(PV.wheelZoomFactor(-3, 1, false), PV.wheelZoomFactor(-99, 0, false), '1: deltaMode lines = 33 px each');
+  assert.ok(PV.wheelZoomFactor(-1, 2, false) === 1.25 && PV.wheelZoomFactor(NaN, 0, false) === 1, '1: a page of scroll is clamped, junk gives no zoom');
+  assert.ok(PV.PINCH_GAIN >= 2 && PV.PINCH_GAIN <= 3, '1: pinch gain 2-3x');
+  // the preview itself, against a tiny fake DOM: scroll, pinch, spin, then the home button restores the opening view
+  const mk = tag => { const el = { tag, style: {}, children: [], L: {}, attrs: {}, clientWidth: 600, clientHeight: 400, width: 600, height: 400,
+    addEventListener(t, fn) { (this.L[t] = this.L[t] || []).push(fn); }, appendChild(c) { this.children.push(c); return c; }, setAttribute(k, v) { this.attrs[k] = v; },
+    getBoundingClientRect() { return { left: 0, top: 0, width: 600, height: 400 }; }, getContext(k) { return k === '2d' ? new Proxy({}, { get: (o, p) => p === 'canvas' ? el : () => ({ addColorStop() {} }), set: () => true }) : null; },
+    fire(t, ev) { (this.L[t] || []).forEach(fn => fn(Object.assign({ preventDefault() {}, stopPropagation() {}, clientX: 300, clientY: 200 }, ev))); } }; return el; };
+  const oldDoc = global.document, oldWin = global.window;
+  global.document = { createElement: mk }; global.window = { addEventListener() {} };
+  try {
+    const box = mk('div'), fb = mk('p'), pv = PV.create(box, fb);
+    const btn = pv.resetButton;
+    assert.ok(btn && box.children.includes(btn) && btn.title === 'Reset view' && btn.attrs['aria-label'] === 'Reset view', '1: a Reset view button (tooltip and aria-label) sits in the preview');
+    const tri = new Float32Array([0, 0, 0, 100, 0, 0, 0, 200, 50]);
+    pv.setScene([{ tris: tri, color: [200, 170, 110] }]);
+    const v0 = pv.getView();
+    approx(v0.zoom, 1, 1e-12, '1: opens at zoom 1'); approx(v0.center[0], 50, 1e-9, '1: framed on the model'); approx(v0.center[1], 100, 1e-9, '1: ...');
+    pv.canvas.fire('wheel', { deltaY: -50, deltaMode: 0, ctrlKey: false }); const zw = pv.getView().zoom;
+    pv.setView({ zoom: 1 }); pv.canvas.fire('wheel', { deltaY: -50, deltaMode: 0, ctrlKey: true }); const zp = pv.getView().zoom;
+    assert.ok(zw > 1 && Math.log(zp) >= 2 * Math.log(zw), `1: the preview's pinch zooms >= 2x faster than its wheel (${zp.toFixed(3)} vs ${zw.toFixed(3)})`);
+    pv.setView({ az: 1.7, el: -0.4, zoom: 7, center: [10, 20, 30] });
+    pv.canvas.fire('wheel', { deltaY: -50, deltaMode: 0, ctrlKey: true, clientX: 100, clientY: 90 });
+    const moved = pv.getView(); assert.ok(moved.zoom > 7 && (moved.panX !== 0 || moved.panY !== 0) && moved.az === 1.7, '1: zoomed toward the cursor (pan moved)');
+    btn.L.click[0]({ stopPropagation() {} });
+    assert.deepStrictEqual(pv.getView(), v0, '1: the home button restores the opening camera, target and zoom');
+    // a re-framed scene (the tab's auto-fit) becomes the new home
+    pv.setView({ zoom: 5, az: 0.3 });
+    const big = new Float32Array([0, 0, 0, 300, 0, 0, 0, 400, 80]);
+    pv.setScene([{ tris: big, color: [200, 170, 110] }]);
+    pv.setView({ zoom: 3 }); btn.L.click[0]({ stopPropagation() {} });
+    const v1 = pv.getView(); approx(v1.center[0], 150, 1e-9, '1: reset goes to the new auto-framed centre'); approx(v1.zoom, 1, 1e-12, '1: ... at zoom 1'); approx(v1.az, -0.6, 1e-12, '1: ... and the opening angle');
+    // keepView keeps the user's framing, and the home does not move
+    pv.setView({ zoom: 4 }); pv.setScene([{ tris: big, color: [200, 170, 110] }], true);
+    assert.strictEqual(pv.getView().zoom, 4, '1: keepView leaves the camera alone'); btn.L.click[0]({ stopPropagation() {} }); assert.deepStrictEqual(pv.getView(), v1, '1: ... and reset still returns to the opening view');
+  } finally { global.document = oldDoc; global.window = oldWin; }
+  console.log('Body 1 ok: pinch zoom 2.5x a mouse wheel (both clamped, lines / pages handled), Reset view button restores the opening camera, target and zoom, follows the tab\'s auto-fit');
+}
+
+// === Body Z: neck screw size (#10 default, #8) ===============================
+{
+  const d = B.DEFAULTS;
+  assert.strictEqual(d.neckScrewSize, '#10', 'Z: neck screw default is #10');
+  assert.strictEqual(d.neckScrewHoleMm, 0, 'Z: hole follows the size by default');
+  const dm = build('parlor-false-plate').meta.neckScrews;
+  assert.ok(dm.size === '#10' && Math.abs(dm.holeMm - 5.2) < 1e-9 && dm.holeMm > dm.shankMm + 0.3, 'Z: default = #10, 5.2 mm hole, clear of the 4.83 mm shank');
+  const e8 = B.build(P('parlor', { neckScrewSize: '#8' })).meta.neckScrews;
+  assert.ok(e8.size === '#8' && e8.holeMm === 4.6, 'Z: #8 gives 4.6 mm');
+  const ov = B.build(P('parlor', { neckScrewHoleMm: 5.0 }));
+  assert.ok(ov.meta.neckScrews.size === 'custom' && ov.meta.neckScrews.holeMm === 5.0, 'Z: a typed hole overrides the size and shows custom');
+  const tight = B.build(P('parlor', { neckScrewHoleMm: 4.9 }));
+  assert.ok(tight.warnings.some(w => /barely bigger/.test(w)), 'Z: a hole barely over the shank warns');
+  // wells and plate, every style, both sizes, right and left hand: watertight, one piece, support-free, hole true size
+  let n = 0;
+  B.STYLE_KEYS.forEach(sk => ['#10', '#8'].forEach(sz => [false, true].forEach(lh => ['plate', 'wells'].forEach(mode => {
+    const r = B.build(P(sk, { neckScrewSize: sz, leftHanded: lh, neckScrewMode: mode })), m = r.meta, ns = m.neckScrews, tag = `Z: ${sk} ${sz} ${lh ? 'lefty ' : ''}${mode}`;
+    assert.strictEqual(ns.holeMm, sz === '#10' ? 5.2 : 4.6, `${tag}: hole size`);
+    assert.ok(!r.warnings.some(w => /overlap|within 1 mm of the pocket walls/.test(w)), `${tag}: no well-overlap / wall warning`);
+    assert.strictEqual(edgeErrors(r.body), 0, `${tag}: watertight`);
+    assert.strictEqual(minusScrewCrescents(r, overhangs(r.slabs.levels, r.slabs.body, B.STEP_MM)).filter(b => !ns.wells || Math.abs(b.z - ns.wellTopZ) > 1e-3).length, 0, `${tag}: support-free (wells' flat roofs aside)`);
+    ns.holes.forEach(h => {
+      assert.ok(!solid(r, h.x, h.y, 0.5) && !solid(r, h.x, h.y, m.pocket.floorZ - 0.5), `${tag}: hole open through the floor and block`);
+      assert.ok(!solid(r, h.x + ns.holeMm / 2 - 0.2, h.y, 0.5) && solid(r, h.x + ns.holeMm / 2 + 0.3, h.y, m.pocket.floorZ - 0.5), `${tag}: hole is ${ns.holeMm} mm`);
+      assert.ok(Math.abs(h.x) + ns.holeMm / 2 < m.pocket.widthMm / 2 - 1 && h.y - ns.holeMm / 2 > m.pocket.y0 + 1, `${tag}: hole inside the pocket floor with room to spare`);
+    });
+    n++;
+  }))));
+  console.log(`Body Z ok: neck screw size: #10 default (5.2 mm hole, 4.83 mm shank), #8 4.6 mm, typed hole = custom; ${n} builds (6 styles x 2 sizes x both hands x plate / wells) watertight, support-free, holes true size and inside the pocket`);
+}
+
 // === Body G: neck screws ====================================================
 {
   const r = build('parlor-false-plate'), m = r.meta, ns = m.neckScrews;
@@ -407,7 +501,7 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
   assert.strictEqual(ns.lengthIn, Math.ceil(ns.lengthMm / IN * 4 - 1e-6) / 4, 'G: rounded up to 1/4in');
   assert.strictEqual(ns.lengthIn, 3.25, 'G: parlor plate screws 3.25in');
   const w = build('parlor-false-wells').meta.neckScrews;
-  approx(w.lengthMm, 1.5 + 25.4 + 19, 1e-6, 'G: wells screw = washer + well floor + bite');
+  approx(w.lengthMm, 1.6 + 25.4 + 19, 1e-6, 'G: wells screw = washer + well floor + bite');
   assert.strictEqual(w.lengthIn, 2, 'G: wells screws 2in');
   const tw = build('t-style-false-wells');
   assert.ok(!tw.meta.neckScrews.wells && tw.warnings.some(x => /No room for screw wells/.test(x)), 'G: shallow T-Style falls back to the plate');
@@ -986,7 +1080,8 @@ function checkTabs(r, p, tag) {
   approx(pk.widthMm - 2 * 0.15 , 1.5 * IN, 1e-6, 'T: pocket 1.5in + fit wide');
   // centre line: the outline's neck end edge runs from the bass wall's outer face to the pocket's treble edge (his notch is open on the
   // cutaway side; the pocket is centred on across = 0, his notch's own edges are +/- 19.1 mm)
-  const sh = B.shapeOf(P('t-style')), op = B.outlinePoints(sh);
+  const q100 = P('t-style'); B.OUTLINE_KEYS.forEach(k => { q100[k] *= m.outlineScale; });   // (the outline the build used: scaled to the H2C bed)
+  const sh = B.shapeOf(q100), op = B.outlinePoints(sh);
   const edge = op.filter(q => Math.abs(q[1] - m.L) < 0.02).map(q => q[0]);
   assert.ok(edge.length >= 2, 'T: outline has a straight neck end');
   approx(Math.min.apply(null, edge), -(pk.widthMm / 2 + m.wallMm), 2e-3, 'T: outline neck end edge, bass side = pocket half width + wall');
@@ -999,15 +1094,16 @@ function checkTabs(r, p, tag) {
 // === Body U: Slim F-hole and Lightning bolt (imported outlines) =============
 {
   const SB = require('./soundboard.js');
-  const ref = { 'f-slim': { name: 'Slim F-hole', area: 971.689, bbox: [33.637, -102.846, 200.771, -74.184], c: [117.204, -88.515] },
-    bolt: { name: 'Lightning bolt', area: 1231.201, bbox: [43.973, -109.797, 158.052, -74.185], c: [101.013, -91.991] } };   // from the drawing with an independent sampling (along, across), mm
+  // (f-slim = the F-hole outline with its round ends and the bowl-and-slit profile: short and fat; bolt = the long zig-zag: tall and narrow)
+  const ref = { 'f-slim': { name: 'Slim F-hole', area: 1231.201, bbox: [43.973, -109.797, 158.052, -74.185], c: [101.013, -91.991] },
+    bolt: { name: 'Lightning bolt', area: 971.689, bbox: [33.637, -102.846, 200.771, -74.184], c: [117.204, -88.515] } };   // from the drawing with an independent sampling (along, across), mm
   const bbox = ps => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; ps.forEach(pp => pp.forEach(q => { a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); d = Math.max(d, q[1]); })); return [a, b, c, d]; };
   const pArea = pp => Math.abs(pp.reduce((t, q, i) => { const w = pp[(i + 1) % pp.length]; return t + q[0] * w[1] - w[0] * q[1]; }, 0) / 2);
   const holeOf = sb => sb.layers.inner.filter(pp => pp.length > 20);
   const ptSeg = (px, py, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1; const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / l2)); return Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy); };
   const distTo = (polys, x, y) => Math.min.apply(null, polys.map(pp => Math.min.apply(null, pp.map((a, i) => ptSeg(x, y, a, pp[(i + 1) % pp.length])))));
   const inPoly = (polys, x, y) => polys.reduce((w, pp) => { let c = false; for (let i = 0, j = pp.length - 1; i < pp.length; j = i++) if ((pp[i][1] > y) !== (pp[j][1] > y) && x < (pp[j][0] - pp[i][0]) * (y - pp[i][1]) / (pp[j][1] - pp[i][1]) + pp[i][0]) c = !c; return c ? w + 1 : w; }, 0) % 2 === 1;
-  const ts = B.build(B.styleParams('t-style')).meta;
+  const ts = B.build(P('t-style', { fitBed: false })).meta, tsFit = B.build(B.styleParams('t-style')).meta;   // (ts: the drawing at 100%; tsFit: the default, scaled to the H2C bed)
   let n = 0;
   Object.keys(ref).forEach(st => {
     const R = ref[st];
@@ -1020,6 +1116,13 @@ function checkTabs(r, p, tag) {
     assert.ok(sb.hole.fitted && sb.warnings.length === 0, `U: ${st} defaults fit the T-Style with no warning`);
     approx(sb.hole.x, R.c[1], 0.01, `U: ${st} default across = where it sits in the drawing`);
     approx(sb.hole.y, R.c[0], 0.01, `U: ${st} default along = where it sits in the drawing`);
+    { // the default T-Style is the drawing at 97.05%: the hole scales with it (position and size), still one clean cut-out, no warning
+      const sc = tsFit.outlineScale, sf = SB.build(tsFit, { soundHole: st, kerfMm: 0 }), hf = holeOf(sf);
+      assert.ok(sc < 0.99 && sc > 0.97 && hf.length === 1 && sf.hole.fitted && sf.warnings.length === 0, `U: ${st} default on the scaled T-Style: fits, no warning`);
+      approx(pArea(hf[0]), R.area * sc * sc, R.area * 0.006, `U: ${st} area scaled by ${(sc * 100).toFixed(2)}% (${pArea(hf[0]).toFixed(1)} mm2)`);
+      approx(sf.hole.x, R.c[1] * sc, 0.02, `U: ${st} default across scaled with the outline`);
+      approx(sf.hole.y, R.c[0] * sc, 0.02, `U: ${st} default along scaled with the outline`);
+    }
     // kerf: inner cut is the nominal shape shrunk by kerf/2
     const kf = SB.build(ts, { soundHole: st }), kb = bbox(holeOf(kf)), nb = bbox(hp);
     assert.ok(pArea(holeOf(kf)[0]) < R.area && kb[2] - kb[0] < nb[2] - nb[0] && kb[0] > nb[0], `U: ${st} kerf shrinks the cut`);
@@ -1062,9 +1165,9 @@ function checkTabs(r, p, tag) {
     });
     // left-handed T-Style: the default position mirrors with the body
     const lt = B.build(Object.assign(B.styleParams('t-style'), { leftHanded: true })).meta, lsb = SB.build(lt, { soundHole: st });
-    approx(lsb.hole.x, -R.c[1], 0.01, `U: ${st} left-handed T-Style: default on the other side`);
-    approx(lsb.hole.x, -R.c[1], 0.01, `U: ${st} left-handed T-Style: default position mirrored, no nudge`); approx(lsb.hole.y, R.c[0], 0.01, `U: ${st} left-handed: same place along`);
-    const lh = holeOf(SB.build(lt, { soundHole: st, kerfMm: 0 }))[0], rh = holeOf(SB.build(ts, { soundHole: st, kerfMm: 0 }))[0];
+    approx(lsb.hole.x, -R.c[1] * lt.outlineScale, 0.01, `U: ${st} left-handed T-Style: default on the other side`);
+    approx(lsb.hole.x, -R.c[1] * lt.outlineScale, 0.01, `U: ${st} left-handed T-Style: default position mirrored, no nudge`); approx(lsb.hole.y, R.c[0] * lt.outlineScale, 0.01, `U: ${st} left-handed: same place along`);
+    const lh = holeOf(SB.build(lt, { soundHole: st, kerfMm: 0 }))[0], rh = holeOf(SB.build(tsFit, { soundHole: st, kerfMm: 0 }))[0];
     approx(Math.max.apply(null, lh.map(q => Math.min.apply(null, rh.map(w => Math.hypot(q[0] + w[0], q[1] - w[1]))))), 0, 0.15, `U: ${st} left-handed T-Style: the hole is the mirror image`);
     // impossible: too big, placed by hand
     const bad = SB.build(B.build(B.styleParams('license-plate')).meta, { soundHole: st, holeSizeMm: 260, holeXMm: -50, holeYPct: 50 });
@@ -1075,19 +1178,89 @@ function checkTabs(r, p, tag) {
   console.log(`Body U ok: Slim F-hole and Lightning bolt: imported outlines true to the drawing (area within 0.4%, box within 0.06 mm), default position on the T-Style = the drawing, kerf shrink, size / X / Y / rotation / mirror, ${n} body-style placements clear (>= shelf + 3 mm, >= 3 mm from block / notch / screws, pickups clear), left-handed mirror, impossible placement warned`);
 }
 
+// === Body Y: each hole option makes its own shape (the two imported outlines were once swapped) ======
+// The drawing (t-style-with-pocket-and-holes.svg) has two hole paths: the F-HOLE (round bulb at each end,
+// a bowl and a slit: about 114 x 35.6 mm, area 1231 mm2) and the LIGHTNING BOLT (a long zig-zag with sharp
+// corners: about 167 x 35.6 mm, area 972 mm2). Paths are sampled here independently of soundboard.js.
+{
+  const SB = require('./soundboard.js');
+  const D_F = "M485.07,195.38c4,20.08-25.43,22.03-38.68,19.64-16.48-2.98-16.4-20.71-.07-22.23.25-.88-1.45-1.36-2.04-1.51-7.18-1.9-21.38-2.24-29.31-2.64-26.66-1.35-53.19.54-79.35,5.58-25.03-13.7-52.29-23.95-80.43-29.42-24.2-4.7-54.63-4.09-76.91-13.83-11.16-4.88-21.63-18.68-10.25-29.21,7.56-7,26.74-7.78,36.16-5.21,15.23,4.15,13.03,19.95-1.73,22.16,1,.79,2.6,1.32,3.85,1.56,9.42,1.83,23.79,2.49,33.74,3.23,31.17,2.31,62.7,2.57,93.51-2.79,18.09,9.03,37.76,18.02,57.39,23.27,22.78,6.1,45.9,6.35,68.34,12.44,9.59,2.6,23.57,7.75,25.8,18.96";
+  const D_BOLT = "M133.91,144.14s141.77-17.99,277.44-3.92c-31.68,9.57-49.75,23.95-49.75,23.95,0,0,99.76-.54,244.56,51.66-191.51-40.99-316.34-31.84-316.34-31.84,0,0,16.57-12.65,39.27-27.43-25.82-11.62-195.18-12.41-195.18-12.41Z";
+  const flat = (D) => {
+    const tok = D.match(/[MmLlHhVvCcSsZz]|-?(?:\d+\.?\d*|\.\d+)/g); let i = 0, cmd, cx = 0, cy = 0, sx0 = 0, sy0 = 0, lc = null; const pts = [];
+    const num = () => parseFloat(tok[i++]);
+    while (i < tok.length) {
+      if (/[A-Za-z]/.test(tok[i])) cmd = tok[i++];
+      const rel = cmd === cmd.toLowerCase(), C = cmd.toUpperCase(), ox = rel ? cx : 0, oy = rel ? cy : 0;
+      if (C === 'M') { cx = num() + ox; cy = num() + oy; sx0 = cx; sy0 = cy; pts.push([cx, cy]); cmd = rel ? 'l' : 'L'; lc = null; }
+      else if (C === 'Z') { cx = sx0; cy = sy0; lc = null; }
+      else if (C === 'L') { cx = num() + ox; cy = num() + oy; pts.push([cx, cy]); lc = null; }
+      else if (C === 'H') { cx = num() + ox; pts.push([cx, cy]); lc = null; }
+      else if (C === 'V') { cy = num() + oy; pts.push([cx, cy]); lc = null; }
+      else {
+        const c1 = C === 'C' ? [num() + ox, num() + oy] : (lc ? [2 * cx - lc[0], 2 * cy - lc[1]] : [cx, cy]);
+        const c2 = [num() + ox, num() + oy], e = [num() + ox, num() + oy];
+        for (let k = 1; k <= 300; k++) { const u = k / 300, v = 1 - u; pts.push([v * v * v * cx + 3 * v * v * u * c1[0] + 3 * v * u * u * c2[0] + u * u * u * e[0], v * v * v * cy + 3 * v * v * u * c1[1] + 3 * v * u * u * c2[1] + u * u * u * e[1]]); }
+        lc = c2; cx = e[0]; cy = e[1];
+      }
+    }
+    return pts;
+  };
+  const poly = (pp) => { let a = 0; for (let i = 0; i < pp.length; i++) { const q = pp[(i + 1) % pp.length]; a += pp[i][0] * q[1] - q[0] * pp[i][1]; } return Math.abs(a / 2); };
+  const box = (pp) => { const xs = pp.map(q => q[0]), ys = pp.map(q => q[1]); return [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]; };
+  // the share of the outline's vertices that turn by more than 60 degrees over ~1.5 mm: sharp corners (a bolt) vs smooth curves with round ends (an F-hole)
+  const corners = (pp) => { let n = 0; const step = Math.max(1, Math.round(pp.length / 200)); for (let i = 0; i < pp.length; i += step) {
+    const a = pp[(i - step + pp.length) % pp.length], b = pp[i], c = pp[(i + step) % pp.length], v1 = [b[0] - a[0], b[1] - a[1]], v2 = [c[0] - b[0], c[1] - b[1]];
+    if (Math.hypot(...v1) < 1e-9 || Math.hypot(...v2) < 1e-9) continue;
+    if (Math.abs(Math.atan2(v1[0] * v2[1] - v1[1] * v2[0], v1[0] * v2[0] + v1[1] * v2[1])) > Math.PI / 3) n++; } return n; };
+  const k = 12.9 * IN / (964.66 - 38.87);
+  const drawn = { 'f-slim': flat(D_F), bolt: flat(D_BOLT) };
+  const dArea = { 'f-slim': poly(drawn['f-slim']) * k * k, bolt: poly(drawn.bolt) * k * k };
+  const dBox = { 'f-slim': box(drawn['f-slim']).map(v => v * k), bolt: box(drawn.bolt).map(v => v * k) };
+  // the drawing itself: the bolt is the longer, thinner zig-zag; the F-hole is the shorter, rounder one
+  assert.ok(dBox.bolt[0] > dBox['f-slim'][0] * 1.3 && dArea.bolt < dArea['f-slim'], 'Y: in the drawing the bolt is the long zig-zag and the F-hole the shorter, fatter shape');
+  const T100 = B.build(P('t-style', { fitBed: false })).meta, TFIT = B.build(B.styleParams('t-style')).meta;
+  const holeOf = (meta, st) => { const sb = SB.build(meta, { soundHole: st, kerfMm: 0 }); return { sb, p: sb.layers.inner.filter(pp => pp.length > 20)[0] }; };
+  const out = {};
+  [['f-slim', 'Slim F-hole', 'bolt'], ['bolt', 'Lightning bolt', 'f-slim']].forEach(([st, label, other]) => {
+    assert.ok(SB.HOLE_STYLES.some(h => h[0] === st && h[1] === label), `Y: the "${st}" option is labelled "${label}" in the builder`);
+    const html = fs.readFileSync(path.join(__dirname, 'body-builder.html'), 'utf8');
+    assert.ok(html.includes(`<option value="${st}">${label}</option>`), `Y: the page's dropdown maps "${st}" to "${label}"`);
+    const { sb, p } = holeOf(T100, st), a = poly(p), bx = box(p);   // (bx = across, along)
+    approx(a, dArea[st], dArea[st] * 0.006, `Y: ${label}: area is the ${st === 'bolt' ? 'bolt' : 'F-hole'} path's (${a.toFixed(0)} vs ${dArea[st].toFixed(0)} mm2), not the other's (${dArea[other].toFixed(0)})`);
+    approx(bx[1] / bx[0], dBox[st][0] / dBox[st][1], 0.05, `Y: ${label}: aspect ratio (length / width) as drawn`);
+    assert.ok(Math.abs(a - dArea[st]) < Math.abs(a - dArea[other]) / 5, `Y: ${label}: nearer its own area than the other's by 5x`);
+    out[st] = { a, ratio: bx[1] / bx[0], corners: corners(p) };
+    // the scaled default on the H2C-fit T-Style is the same shape, smaller
+    const f = holeOf(TFIT, st);
+    approx(poly(f.p) / a, TFIT.outlineScale * TFIT.outlineScale, 0.006, `Y: ${label}: scaled with the outline`);
+  });
+  // character: the F-hole has round ends and few sharp turns; the bolt is a zig-zag with several
+  assert.ok(out.bolt.corners >= out['f-slim'].corners + 2, `Y: the bolt has more sharp corners (${out.bolt.corners}) than the F-hole (${out['f-slim'].corners})`);
+  assert.ok(out.bolt.ratio > out['f-slim'].ratio * 1.4, `Y: the bolt is the longer, thinner shape (${out.bolt.ratio.toFixed(1)} vs ${out['f-slim'].ratio.toFixed(1)})`);
+  // the two options really differ, in every export too
+  const sbF = SB.build(T100, { soundHole: 'f-slim' }), sbB = SB.build(T100, { soundHole: 'bolt' });
+  assert.notStrictEqual(SB.svg(sbF, 't'), SB.svg(sbB, 't'), 'Y: SVGs differ'); assert.notStrictEqual(SB.dxf(sbF, 't'), SB.dxf(sbB, 't'), 'Y: DXFs differ');
+  // a left-handed T-Style mirrors each (same area and aspect)
+  const lt = B.build(Object.assign(B.styleParams('t-style'), { leftHanded: true })).meta;
+  ['f-slim', 'bolt'].forEach(st => { const l = holeOf(lt, st), r = holeOf(TFIT, st); approx(poly(l.p), poly(r.p), poly(r.p) * 0.002, `Y: left-handed ${st} same shape and size`); assert.ok(l.sb.hole.x * r.sb.hole.x < 0, `Y: left-handed ${st} on the other side`); });
+  console.log(`Body Y ok: Slim F-hole = the round-ended F-hole path (${out['f-slim'].a.toFixed(0)} mm2, ${out['f-slim'].ratio.toFixed(1)}:1, ${out['f-slim'].corners} sharp turns), Lightning bolt = the zig-zag (${out.bolt.a.toFixed(0)} mm2, ${out.bolt.ratio.toFixed(1)}:1, ${out.bolt.corners} sharp turns); labels, drawing paths, scaled default, exports and left-handed mirror checked`);
+}
+
+
 // === Body V: the T-Style pocket is open on the cutaway side =================
 // Like a bolt-on electric's neck pocket: from his notch's outline (x = 836.65 in the file, 45.3 mm
 // from the neck end) the cutaway-side wall is gone; the floor, the solid block, the screw bosses stay.
 {
   const SB = require('./soundboard.js');
-  const s = 12.9 * IN / (964.66 - 38.87);
+  const s0 = 12.9 * IN / (964.66 - 38.87);
   const xs = (polys, y) => { const o = []; polys.forEach(pp => pp.forEach((a, i) => { const b = pp[(i + 1) % pp.length]; if ((a[1] - y) * (b[1] - y) < 0) o.push(a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1])); })); return o.sort((a, b) => a - b); };
   [false, true].forEach(lefty => {
     const sg = lefty ? -1 : 1, nm = lefty ? 'left-handed ' : '';
-    const r = build(lefty ? 't-lefty-open' : 't-open', P('t-style', { leftHanded: lefty })), m = r.meta, pk = m.pocket, op = pk.open, hw = pk.widthMm / 2, L = m.L, zm = (pk.floorZ + m.shelf.zTop) / 2;
+    const r = build(lefty ? 't-lefty-open' : 't-open', P('t-style', { leftHanded: lefty })), m = r.meta, s = s0 * m.outlineScale, pk = m.pocket, op = pk.open, hw = pk.widthMm / 2, L = m.L, zm = (pk.floorZ + m.shelf.zTop) / 2;
     assert.ok(op && op.side === (lefty ? 'bass' : 'treble'), `V: ${nm}pocket reports its open side`);
     approx(op.fromYMm, L - (964.66 - 836.65) * s, 0.1, `V: ${nm}opens where his outline leaves the notch wall (x = 836.65)`);
-    approx(op.lengthMm, 45.31, 0.1, `V: ${nm}open for the last 45.3 mm (1.78in) of the pocket's 69.85 mm`);
+    approx(op.lengthMm, (964.66 - 836.65) * s, 0.1, `V: ${nm}open for the last ${op.lengthMm.toFixed(1)} mm (45.3 mm at 100%, scaled with the outline) of the pocket's 69.85 mm`);
     approx(op.closedLengthMm, pk.lengthMm - op.lengthMm, 1e-6, `V: ${nm}closed for the inner ${op.closedLengthMm.toFixed(1)} mm`);
     // closed part: wall on the cutaway side; open part: nothing beyond the pocket edge
     assert.ok(solid(r, sg * (hw + 1.5), pk.y0 + 10, zm), `V: ${nm}cutaway-side wall at the inner end`);
@@ -1127,7 +1300,7 @@ function checkTabs(r, p, tag) {
   }
   // other styles keep their closed pockets
   B.STYLE_KEYS.filter(k => k !== 't-style').forEach(k => assert.strictEqual(B.build(B.styleParams(k)).meta.pocket.open, null, `V: ${k} pocket stays closed`));
-  console.log('Body V ok: T-Style pocket open on the cutaway side from 45.3 mm of 69.85 mm (closed 24.5 mm at the inner end), floor 0.9in deep, solid block, bosses and holes intact, the corner option on the closed corners, soundboard notch opens into the cutaway edge, left-handed mirrors it, other styles closed');
+  console.log('Body V ok: T-Style pocket open on the cutaway side for the last 44.2 mm of 69.85 mm (45.3 mm at 100%; closed 25.6 mm at the inner end), floor 0.9in deep, solid block, bosses and holes intact, the corner option on the closed corners, soundboard notch opens into the cutaway edge, left-handed mirrors it, other styles closed');
 }
 
 // === Body W: Perforated gradient ===========================================
