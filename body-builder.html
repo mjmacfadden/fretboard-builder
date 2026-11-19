@@ -45,7 +45,7 @@
   <h1>🎸 Body Builder</h1>
   <p class="tagline">
     A small guitar body for 3- and 4-string necks, printed as <strong>one piece</strong>: a rim and a solid back floor,
-    printed floor down with the open side up. A <strong>⅛″ plywood</strong> top drops into the rim and glues onto a
+    printed floor down with the open side up. A <strong>plywood</strong> top (¼″ underlayment, 5.2 mm by default) drops into the rim and glues onto a
     shelf that runs round the inside. The neck screws into an integral, solid neck block. Optional access panel in the back.
   </p>
   <p class="page-links"><a href="index.html">← Fretboard Builder</a></p>
@@ -203,7 +203,7 @@
           <span class="row"><input type="number" id="holeMinMm" value="" min="0.5" max="20" step="0.1" placeholder="1.2"><span class="unit">mm</span></span></label>
         <label>Falloff <span class="hint">(1 = linear from the middle of the patch to its edge; above 1 = a sharp peak, holes shrink quickly; below 1 = holes stay big nearly to the edge; blank = 1)</span>
           <span class="row"><input type="number" id="holeFalloff" value="" min="0.2" max="5" step="0.1" placeholder="1"></span></label>
-        <label>Drop holes below <span class="hint">(laser-safe minimum diameter, smaller holes are left out; blank = 1.0 mm for ⅛″ ply)</span>
+        <label>Drop holes below <span class="hint">(laser-safe minimum diameter, smaller holes are left out; blank = 1.0 mm for ⅛″ ply, a third of the thickness for thicker tops)</span>
           <span class="row"><input type="number" id="holeMinHoleMm" value="" min="0.3" max="10" step="0.1" placeholder="1.0"><span class="unit">mm</span></span></label>
         <label>Least wood between holes <span class="hint">(blank = 1.6 mm; caps the largest hole to spacing − this)</span>
           <span class="row"><input type="number" id="holeMinWebMm" value="" min="0.5" max="10" step="0.1" placeholder="1.6"><span class="unit">mm</span></span></label>
@@ -249,7 +249,7 @@
         Mounting-screw holes <span class="hint">(3 mm clearance, one past each end of each cutout)</span>
       </label>
     </div>
-    <label>Laser kerf <span class="hint">(cut width; CO₂ on ⅛″ ply ≈ 0.15–0.2)</span>
+    <label>Laser kerf <span class="hint">(cut width; CO₂ on ⅛″ ply ≈ 0.15–0.2; a 5 mm panel cuts a little wider: check it with the calibration square)</span>
       <span class="row"><input type="number" id="kerfMm" value="0.18" min="0" max="0.6" step="0.01"><span class="unit">mm</span></span></label>
     <label>Press fit <span class="hint">(interference per side at the rim; 0 = exact, − = clearance)</span>
       <span class="row"><input type="number" id="pressFitMm" value="0.05" min="-0.5" max="0.5" step="0.01"><span class="unit">mm</span></span></label>
@@ -315,8 +315,8 @@
         <span class="row"><input type="number" id="wallMm" value="3" min="2" max="12" step="0.5"><span class="unit">mm</span></span></label>
       <label>Back floor thickness
         <span class="row"><input type="number" id="floorMm" value="3" min="2" max="10" step="0.5"><span class="unit">mm</span></span></label>
-      <label>Top thickness <span class="hint">(⅛″ ply = 3.175 mm; measure yours)</span>
-        <span class="row"><input type="number" id="panelThicknessMm" value="3.175" min="1.5" max="6.5" step="0.025"><span class="unit">mm</span></span></label>
+      <label>Top thickness <span class="hint">(1/4″ underlayment is about 5–5.2 mm; measure yours. ⅛″ ply = 3.175 mm)</span>
+        <span class="row"><input type="number" id="panelThicknessMm" value="5.2" min="1.5" max="8" step="0.025"><span class="unit">mm</span></span></label>
       <label>Shelf allowance <span class="hint">(shelf drop = top thickness + this; 0 = top dead flush with the rim)</span>
         <span class="row"><input type="number" id="shelfAllowanceMm" value="0.25" min="0" max="2" step="0.05"><span class="unit">mm</span></span></label>
       <label>Shelf width <span class="hint">(reach in from the wall; the glue surface is this less the top fit)</span>
@@ -534,7 +534,7 @@
       <div><span class="k">Overall size</span><span class="v" id="size-out">—</span></div>
       <div><span class="k">On the bed</span><span class="v" id="bed-out">—</span></div>
       <div><span class="k">Glue shelf</span><span class="v" id="shelf-out">—</span></div>
-      <div><span class="k">Top panel (⅛″ ply)</span><span class="v" id="top-out">—</span></div>
+      <div><span class="k">Top panel (plywood)</span><span class="v" id="top-out">—</span></div>
       <div><span class="k">Neck pocket</span><span class="v" id="pocket-out">—</span></div>
       <div><span class="k">Neck block</span><span class="v" id="block-out">—</span></div>
       <div><span class="k">Neck screws</span><span class="v" id="screws-out">—</span></div>
@@ -555,7 +555,7 @@
         <li>Material: <strong>PETG</strong> (or ASA) — it creeps less than PLA under string and screw load. 0.2 mm layers.</li>
         <li><strong>7 walls / perimeters</strong> (0.4 mm nozzle): the 3 mm rim and the shelf print fully solid. 6 top and bottom layers, so the 3 mm back floor is solid too.</li>
         <li>Neck block: <strong>solid in the model</strong> (the pocket plus 8 mm all round, from the back floor to the shelf) — let the slicer do the infill. Set it there: <strong>4+ walls and 30–40% gyroid</strong> in the neck block area (a modifier / height-range or part modifier over the block), normal infill (15–25%) elsewhere. With “Neck block ribs” on, one brace runs across the body through it.</li>
-        <li>Top: laser-cut the ⅛″ ply from the soundboard SVG / DXF / PDF (1:1, millimetres; check the 100 mm square first, then hide the calibration layer). Red = outer cut, blue = inner cuts (sound hole, screw holes), black = engrave. The outer edge is cut a hair big (kerf / 2 + the press fit) so it presses into the rim and sits on the shelf; the neck notch comes out at the neck's own width (1.5″ by default; adjust with Neck fit). Glue it to the shelf and the top of the neck block (wood glue or epoxy), weighted flat — or screw it down if the screw-on top is on.</li>
+        <li>Top: laser-cut the plywood top from the soundboard SVG / DXF / PDF (1:1, millimetres; check the 100 mm square first, then hide the calibration layer). Red = outer cut, blue = inner cuts (sound hole, screw holes), black = engrave. The outer edge is cut a hair big (kerf / 2 + the press fit) so it presses into the rim and sits on the shelf; the neck notch comes out at the neck's own width (1.5″ by default; adjust with Neck fit). Glue it to the shelf and the top of the neck block (wood glue or epoxy), weighted flat — or screw it down if the screw-on top is on.</li>
         <li>Ladder braces (on by default): tall, thin, with a parabolic rounded top; they print straight up from the floor in 0.5 mm steps that only ever get narrower, so no supports.</li>
         <li>Screw-on top (if on): leave the glue off; screw down through the top into the tabs under the shelf with coarse-thread wood / plastic screws (#4 × ½″ pan head to start). When a hole wears, re-drill the tab for #6, then #8, and pick that size here so the top's holes match. The tabs' undersides are 45° tapers, no supports.</li>
         <li>Neck: drill pilot holes in the neck through the body's holes, then screw on from the back (through the back plate, or with washers / ferrules in the wells). Snug, not cranked.</li>

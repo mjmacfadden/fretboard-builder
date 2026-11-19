@@ -359,7 +359,7 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
 {
   ['parlor', 't-style'].forEach(k => {
     const r = build(`${k}-false-plate`, P(k)), m = r.meta, sh = m.shelf, D = m.depthMm;
-    approx(sh.dropMm, 3.175 + 0.25, 1e-9, `E: ${k} shelf drop = ply + allowance`);
+    approx(sh.dropMm, 5.2 + 0.25, 1e-9, `E: ${k} shelf drop = ply + allowance`);
     approx(D - sh.zTop, sh.dropMm, 1e-6, `E: ${k} glue surface ${sh.dropMm} mm below the rim`);
     approx(sh.taperDeg, 45, 0, 'E: 45 degree taper');
     assert.ok(sh.stepMm <= B.STEP_MM + 1e-9, `E: ${k} taper steps no bigger than ${B.STEP_MM} mm`);
@@ -455,6 +455,39 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
     assert.strictEqual(pv.getView().zoom, 4, '1: keepView leaves the camera alone'); btn.L.click[0]({ stopPropagation() {} }); assert.deepStrictEqual(pv.getView(), v1, '1: ... and reset still returns to the opening view');
   } finally { global.document = oldDoc; global.window = oldWin; }
   console.log('Body 1 ok: pinch zoom 2.5x a mouse wheel (both clamped, lines / pages handled), Reset view button restores the opening camera, target and zoom, follows the tab\'s auto-fit');
+}
+
+// === Body 2: top panel thickness (5.2 mm default; 3.175 mm still builds clean) ===
+{
+  assert.strictEqual(B.DEFAULTS.panelThicknessMm, 5.2, '2: default top thickness is 5.2 mm (1/4in underlayment)');
+  const html = fs.readFileSync(path.join(__dirname, 'body-builder.html'), 'utf8');
+  assert.ok(/id="panelThicknessMm" value="5\.2"/.test(html), '2: the input shows 5.2');
+  B.STYLE_KEYS.forEach(k => assert.strictEqual(B.styleParams(k).panelThicknessMm, 5.2, `2: ${k} preset uses 5.2`));
+  let n = 0;
+  B.STYLE_KEYS.forEach(k => [5.2, 3.175].forEach(t => [false, true].forEach(sw => {
+    if (sw && k !== 'parlor' && k !== 't-style') return;
+    const r = B.build(P(k, { panelThicknessMm: t, screwTop: sw })), m = r.meta, tag = `2: ${k} ${t} mm${sw ? ' screw-top' : ''}`;
+    assert.strictEqual(edgeErrors(r.body), 0, `${tag}: watertight`);
+    assert.strictEqual(outerShells(r.body), 1, `${tag}: one piece`);
+    assert.strictEqual(minusScrewCrescents(r, overhangs(r.slabs.levels, r.slabs.body, B.STEP_MM)).filter(b => !m.neckScrews.wells || Math.abs(b.z - m.neckScrews.wellTopZ) > 1e-3).length, 0, `${tag}: support-free`);
+    approx(m.shelf.dropMm, t + 0.25, 1e-9, `${tag}: shelf drop = top + allowance`);
+    assert.ok(!r.warnings.some(w => /Body depth raised|too shallow|longer than the .* pilot/.test(w)), `${tag}: no depth / tab / screw warning (${r.warnings.join(' | ')})`);
+    if (sw && m.screwTop) {
+      const s = m.screwTop; assert.ok(s.biteMm >= s.minBiteMm - 1e-6 && s.lengthIn * 25.4 - t <= s.holeDepthMm + 0.5, `${tag}: ${s.size} x ${s.lengthIn}in bites ${s.biteMm.toFixed(1)} mm (min ${s.minBiteMm}), tip within the ${s.holeDepthMm.toFixed(0)} mm pilot`);
+    }
+    n++;
+  })));
+  // the three screw sizes at 5.2 mm: lengths stay sane
+  ['#4', '#6', '#8'].forEach(sz => { const s = B.build(P('parlor', { screwTop: true, topScrewSize: sz })).meta.screwTop; assert.ok(s.biteMm >= B.TOP_SCREWS[sz].minBiteMm && s.lengthIn <= 0.75, `2: ${sz} top screw ${s.lengthIn}in, ${s.biteMm.toFixed(1)} mm bite`); });
+  // a very thick top warns
+  assert.ok(B.build(P('parlor', { panelThicknessMm: 9 })).warnings.some(w => /top leaves a recess/.test(w)), '2: a 9 mm top warns about the deep recess');
+  // the soundboard: perforated defaults scale with the ply (web half, minimum hole a third)
+  { const m5 = B.build(P('parlor', { panelThicknessMm: 5.2 })).meta, m3 = B.build(P('parlor', { panelThicknessMm: 3.175 })).meta;
+    const a5 = SB.build(m5, { soundHole: 'perforated' }), a3 = SB.build(m3, { soundHole: 'perforated' });
+    assert.ok(a5.hole.fitted && a3.hole.fitted, '2: perforated builds'); 
+    approx(a5.hole.minWebMm, 2.6, 1e-9, '2: 5.2 mm ply: web 2.6'); approx(a3.hole.minWebMm, 1.6, 1e-9, '2: 3.175 mm ply: web 1.6');
+    approx(a5.hole.minHoleMm, 0.32 * 5.2, 1e-9, '2: minimum hole a third of the ply'); approx(a3.hole.minHoleMm, 1.016, 1e-9, '2: ... 1.0 mm on 1/8in'); }
+  console.log(`Body 2 ok: top thickness default 5.2 mm everywhere; ${n} builds (6 styles x 5.2 / 3.175 mm, plus screw-top on the parlor and T-Style) watertight, support-free, no depth / tab / screw warnings; screw lengths keep their minimum bite; perforated defaults scale with the ply`);
 }
 
 // === Body Z: neck screw size (#10 default, #8) ===============================

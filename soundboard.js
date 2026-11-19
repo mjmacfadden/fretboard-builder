@@ -440,10 +440,14 @@
       // halftone patches: a grid of round holes, biggest in the middle of each patch,
       // shrinking to the patch edge; the patch is the glue land (rim edge + shelf + 3 mm)
       // less the neck block / notch and screw heads / pickups, inset by a margin
-      var gsp = o.holeSpacingMm > 0 ? Math.max(2.5, Math.min(30, o.holeSpacingMm)) : PERF.spacingMm;
-      var gweb = o.holeMinWebMm > 0 ? o.holeMinWebMm : PERF.minWebMm, gmaxReq = o.holeSizeMm > 0 ? o.holeSizeMm : PERF.maxMm;
+      // the defaults were set for 3.175 mm (1/8") ply: a thicker top gets a proportionally bigger minimum hole (a third of the ply)
+      // and web (half the ply), and the grid opens up to keep the biggest hole
+      var tPly = Math.max(3.175, ctx.plyMm || 3.175);
+      var dWeb = Math.max(PERF.minWebMm, tPly / 2);
+      var gweb = o.holeMinWebMm > 0 ? o.holeMinWebMm : dWeb, gmaxReq = o.holeSizeMm > 0 ? o.holeSizeMm : PERF.maxMm;
+      var gsp = o.holeSpacingMm > 0 ? Math.max(2.5, Math.min(30, o.holeSpacingMm)) : Math.max(PERF.spacingMm, PERF.maxMm + dWeb);
       var gmax = Math.min(gmaxReq, gsp - gweb), gmin = Math.min(o.holeMinMm > 0 ? o.holeMinMm : PERF.minMm, gmax);
-      var gdrop = o.holeMinHoleMm > 0 ? o.holeMinHoleMm : PERF.minHoleMm, gfall = o.holeFalloff > 0 ? o.holeFalloff : PERF.falloff;
+      var gdrop = o.holeMinHoleMm > 0 ? o.holeMinHoleMm : Math.max(PERF.minHoleMm, 0.32 * tPly), gfall = o.holeFalloff > 0 ? o.holeFalloff : PERF.falloff;
       var gmar = o.holePatchMarginMm > 0 ? o.holePatchMarginMm : PERF.marginMm, square = o.holeGrid === 'square';
       var wMin = Infinity, yWaist = 0.5 * L;
       // the waist = the narrowest point between 30% and 75% of the length; with no waist (a round or
@@ -597,7 +601,7 @@
       return Math.max.apply(null, xs) - Math.min.apply(null, xs);
     }
     var bb = bounds(M(finished)), blockY0 = bounds(M(block))[1];
-    var ctx = { shape: meta.shape, leftHanded: !!meta.leftHanded, L: L, widthAt: widthAt, maxWidth: bb[2] - bb[0], blockY0: blockY0 };
+    var ctx = { shape: meta.shape, leftHanded: !!meta.leftHanded, L: L, widthAt: widthAt, maxWidth: bb[2] - bb[0], blockY0: blockY0, plyMm: (tp && tp.thicknessMm) || 3.175 };
 
     // screws (screw-on top) and plate marks
     var screws = meta.screwTop ? meta.screwTop.screws.map(function (s) { return { x: s.x, y: s.y }; }) : [];

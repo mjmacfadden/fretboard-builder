@@ -142,8 +142,8 @@ the fretboard builder.
   minimum) and a solid back floor (3 mm), printed **floor down on the bed
   with the open side up**. No halves, slots, lips, bolts or separate blocks.
 - **Glue shelf for the top**: a shelf runs round the inside of the rim, its
-  glue surface *ply thickness + allowance* below the rim edge (3.175 + 0.25 =
-  3.425 mm by default), so the ⅛″ ply top drops into the rim, sits on the
+  glue surface *ply thickness + allowance* below the rim edge (5.2 + 0.25 =
+  5.45 mm by default: ¼″ home-center underlayment is about 5–5.2 mm, so measure yours; ⅛″ ply is 3.175 mm), so the plywood top drops into the rim, sits on the
   shelf and ends up flush (0.25 mm below the edge; set the allowance to 0
   for dead flush). The shelf reaches **7 mm** in from the wall (6.7 mm of
   glue surface after the 0.3 mm top fit), has a 1.6 mm straight edge, and
@@ -287,7 +287,7 @@ the fretboard builder.
   shelf and screw holes stay true size. On the default bed the T-Style lands at **12.52″ × 10.21″
   (318.0 × 259.3 mm, 97.05 %)** (left nozzle: 323 × 263.4 mm, 98.58 %); the small dreadnought style (12.75″) comes down to 12.52″ (98.2 %); the parlor (12.5″) fits unscaled.
 - **Soundboard tab**: the preview has **Body** and **Soundboard** tabs. The
-  soundboard is the laser-cut ⅛″ ply top that presses into the opening
+  soundboard is the laser-cut plywood top (5.2 mm by default) that presses into the opening
   above the shelf, drawn in 2D for the chosen body, with the neck pocket
   notch, the top screw holes (screw-on top), the sound hole and pickups.
   - **Sound holes**: none, round, single f-hole (classic, violin or
@@ -308,7 +308,7 @@ the fretboard builder.
     position that collides the soundboard tab warns.
   - **Perforated gradient**: halftone patches of round holes, largest in
     the middle of a patch and shrinking to its edge, on the upper bouts
-    (above the waist). Defaults for ⅛″ ply: **staggered (hex) grid every
+    (above the waist). Defaults for ⅛″ ply (a thicker top gets a minimum hole of a third and a web of half its thickness, 1.7 / 2.6 mm at 5.2 mm, and the grid opens up to keep the biggest hole): **staggered (hex) grid every
     6.2 mm, holes 4.2 mm at most down to 1.2 mm, none under 1.0 mm
     (laser-safe minimum), at least 1.6 mm of wood between holes, the patch
     2 mm inside the glue land, linear falloff**, both upper bouts. Settings:

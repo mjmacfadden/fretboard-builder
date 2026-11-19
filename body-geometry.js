@@ -6,7 +6,8 @@
  *     on the bed with the open side on top;
  *   - an inner glue shelf running round the inside of the rim, just
  *     below its top edge, with a 45-degree tapered underside (no
- *     supports). A 1/8" (3.175 mm) plywood top drops into the rim and is
+ *     supports). A plywood top (default 5.2 mm: 1/4" home-center underlayment; set it to your
+ *     panel, e.g. 3.175 mm for 1/8" ply) drops into the rim and is
  *     glued onto the shelf, sitting flush (or a hair below) the rim edge;
  *   - an integral, solid neck block rising from the floor round the neck
  *     pocket (2.75" x 1.5", 1/4" corner radius, floor 0.9" below the top
@@ -70,7 +71,7 @@
     depthIn: 3.25,           // overall body depth: back face to rim edge
     wallMm: 3.0,             // rim wall thickness
     floorMm: 3.0,            // back floor thickness
-    panelThicknessMm: 3.175, // 1/8" plywood top
+    panelThicknessMm: 5.2,   // plywood top: 1/4" home-center underlayment is about 5-5.2 mm (1/8" ply = 3.175); measure yours
     shelfAllowanceMm: 0.25,  // shelf drop below the rim edge = panel thickness + this (0 = top dead flush)
     shelfWidthMm: 7.0,       // how far the glue shelf reaches in from the wall's inside face
     shelfLipMm: 1.6,         // straight (vertical) edge of the shelf under the glue surface, above the 45-degree taper
@@ -141,9 +142,9 @@
   // Top screws (coarse-thread wood / plastic thread-forming, no inserts):
   // pilot in the printed tab, clearance in the ply top, head diameters.
   var TOP_SCREWS = {
-    '#4': { pilotMm: 2.3, clearanceMm: 3.2, panHeadMm: 5.6, flatHeadMm: 5.7, lengthIn: 0.5 },
-    '#6': { pilotMm: 2.8, clearanceMm: 3.8, panHeadMm: 6.9, flatHeadMm: 7.1, lengthIn: 0.5 },
-    '#8': { pilotMm: 3.3, clearanceMm: 4.5, panHeadMm: 8.2, flatHeadMm: 8.4, lengthIn: 0.625 }
+    '#4': { pilotMm: 2.3, clearanceMm: 3.2, panHeadMm: 5.6, flatHeadMm: 5.7, lengthIn: 0.5, minBiteMm: 7 },
+    '#6': { pilotMm: 2.8, clearanceMm: 3.8, panHeadMm: 6.9, flatHeadMm: 7.1, lengthIn: 0.5, minBiteMm: 8 },
+    '#8': { pilotMm: 3.3, clearanceMm: 4.5, panHeadMm: 8.2, flatHeadMm: 8.4, lengthIn: 0.625, minBiteMm: 9 }
   };
 
   // Neck screws (wood screws through the back, into the neck heel): the shank
@@ -1298,11 +1299,16 @@
     var tabOuterWall = Math.min(TAB_OUTER_WALL_MM, p.wallMm - 0.3);   // rim left outside every tab (a wall under 2.3 mm gets less)
     var tabEMm = Math.max(0.3, Math.min(1.5, p.wallMm - tabOuterWall));   // how far the pad runs into the wall
     var tabDepth = clamp(p.tabDepthMm, 6, 30), tabHole = tabDepth - 1;
+    // screw length: through the top (t) and into the tab by at least minBite; standard lengths, never shorter than the table's
+    var topLenIn = Math.max(tScrew.lengthIn, [0.375, 0.5, 0.625, 0.75, 1, 1.25].filter(function (l) { return l * IN >= t + tScrew.minBiteMm - 1e-6; })[0] || 1.5);
     var tabOn = p.screwTop;
     if (tabOn && zShelf - tabDepth - tabC - tabR < p.floorMm + 2) {
       tabDepth = zShelf - tabC - tabR - p.floorMm - 2; tabHole = tabDepth - 1;
       if (tabHole < 6) { warnings.push('The body is too shallow for screw-on top tabs; glue the top instead.'); tabOn = false; }
     }
+    if (tabOn && topLenIn * IN - t > tabHole + 0.5) warnings.push('A ' + p.topScrewSize + ' × ' + topLenIn + '″ top screw (' + (topLenIn * IN - t).toFixed(1) + ' mm into the tab after the ' + t.toFixed(1) +
+      ' mm top) is longer than the ' + tabHole.toFixed(1) + ' mm pilot hole; use deeper tabs, a thinner top or a shorter screw.');
+    if (t > 8) warnings.push('A ' + t.toFixed(1) + ' mm top leaves a recess ' + (t + al).toFixed(1) + ' mm deep above the shelf; check that the rim is still what you want.');
     var tabBottom = zShelf - tabDepth - Math.ceil((tabC + tabR - 0.2) / STEP) * STEP;
 
     // ---- ladder braces: straight across the back floor, parabolic
@@ -1969,7 +1975,7 @@
         segments: braceSegs.map(function (g) { return { y: g.y, x0: g.x0, x1: g.x1, ends: [g.rim0 ? 'rim' : 'stops short', g.rim1 ? 'rim' : 'stops short'] }; }) } : null,
       screwTop: tabOn && tabs.length ? { count: tabs.length, screws: tabs.map(function (tb) { return { x: tb.x, y: tb.y }; }), size: p.topScrewSize, head: p.topScrewHead,
         pilotMm: tScrew.pilotMm, clearanceMm: tScrew.clearanceMm, headMm: p.topScrewHead === 'flat' ? tScrew.flatHeadMm : tScrew.panHeadMm,
-        lengthIn: tScrew.lengthIn, bossMm: 2 * tabR, holeCentreInMm: tabC, holeDepthMm: tabHole, tabDepthMm: tabDepth, tabBottomZ: tabBottom,
+        lengthIn: topLenIn, biteMm: topLenIn * IN - t, minBiteMm: tScrew.minBiteMm, panelMm: t, bossMm: 2 * tabR, holeCentreInMm: tabC, holeDepthMm: tabHole, tabDepthMm: tabDepth, tabBottomZ: tabBottom,
         padsMm: tabShapes.length ? pathsToMm(tabShapes[0]) : [], outerMm: pathsToMm(O), minRimMm: tabOuterWall,
         sizes: TOP_SCREWS } : null,
       neckScrews: { holes: holes.map(function (h) { return { x: h[0], y: h[1] }; }), holeMm: neckHoleMm, size: neckSizeLabel, selectedSize: nsz, shankMm: nsd.shankMm, standardHoleMm: nsd.holeMm, wells: wells,
