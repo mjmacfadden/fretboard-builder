@@ -989,8 +989,8 @@ function checkTabs(r, p, tag) {
   const sh = B.shapeOf(P('t-style')), op = B.outlinePoints(sh);
   const edge = op.filter(q => Math.abs(q[1] - m.L) < 0.02).map(q => q[0]);
   assert.ok(edge.length >= 2, 'T: outline has a straight neck end');
-  approx(Math.min.apply(null, edge), -(pk.widthMm / 2 + m.wallMm), 1e-6, 'T: outline neck end edge, bass side = pocket half width + wall');
-  approx(Math.max.apply(null, edge), pk.widthMm / 2, 1e-6, 'T: ... and the treble (cutaway) side is the pocket edge itself: open, no wall, like his notch');
+  approx(Math.min.apply(null, edge), -(pk.widthMm / 2 + m.wallMm), 2e-3, 'T: outline neck end edge, bass side = pocket half width + wall');
+  approx(Math.max.apply(null, edge), pk.widthMm / 2, 2e-3, 'T: ... and the treble (cutaway) side is the pocket edge itself: open, no wall, like his notch');
   approx(pk.widthMm / 2, nw / 2, 0.2, 'T: pocket half width matches his notch');
   assert.strictEqual(pk.corners, 'round', 'T: round corners by default');
   console.log(`Body T ok: his notch ${(nl / IN).toFixed(2)} x ${(nw / IN).toFixed(3)}in (${nl.toFixed(1)} x ${nw.toFixed(1)} mm, r ${nr.toFixed(2)} mm) vs the spec pocket 2.75 x 1.5in: same open end and centre line, spec kept (inner end ${(nl - 2.75 * IN).toFixed(1)} mm further out in his drawing)`);

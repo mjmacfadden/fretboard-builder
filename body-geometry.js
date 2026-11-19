@@ -366,7 +366,7 @@
     var minClosed = 12, closedEnd = L - pl + minClosed;
     if (openOn && closedEnd > openY) parts.push([[mir * (pocketHalf - 0.01), Math.min(notchIn, L - pl) - 0.01], [mir * Math.max(side, notchHalf + 0.05), Math.min(notchIn, L - pl) - 0.01],
       [mir * Math.max(side, notchHalf + 0.05), closedEnd], [mir * (pocketHalf - 0.01), closedEnd]]);
-    if (!openOn) parts.push([[mir * (pocketHalf - 0.01), L - pl - wallT], [mir * Math.max(side, notchHalf + 0.05), L - pl - wallT], [mir * Math.max(side, notchHalf + 0.05), L], [mir * (pocketHalf - 0.01), L]]);   // closed: a wall each side
+    if (!openOn) { var cw = Math.max(side, notchHalf + 0.05), cy0 = Math.min(notchIn, L - pl - wallT) - 0.01; parts = [raw, [[-cw, cy0], [cw, cy0], [cw, L], [-cw, L]]]; }   // closed: one wall rectangle each side, the notch filled flat
     var poly = tstyleUnion(parts);
     // the cutaway curve meets the pocket's edge at a shallow angle, which leaves the closed wall as a needle-thin wedge at its end
     // (it cannot be printed and can break the slicing); the wall ends, square, where it has thinned to 1 mm
@@ -1051,16 +1051,9 @@
       r2 = buildOnce(input, 0, jit[i]);
       if (!meshBadEdges(r2.body)) { r2.meta.neckBlock.jitterMm = jit[i]; return r2; }
     }
-    // Last resort for an odd pocket size on the T-Style (the wall's end lands on the pocket's corner arc and slices to a seam): close the
-    // pocket's cutaway side instead of handing back a mesh with open edges
-    if (r.meta.pocket.open) {
-      r2 = buildOnce(Object.assign({}, input, { pocketOpen: false }), 0, 0);
-      if (!meshBadEdges(r2.body)) {
-        r2.warnings.push('The pocket could not be opened on the cutaway side at this length (' + (+(input.pocketLengthIn || DEFAULTS.pocketLengthIn)).toFixed(2) + ' in) without leaving a seam in the mesh, so it is walled on both sides here; change the pocket length by 0.2 in to get the open side back.');
-        r2.meta.pocket.openFailed = true;
-        return r2;
-      }
-    }
+    // Still not clean (seen only with the T-Style pocket length near 1.9-2.05 in, where the block's rounded corner meets the cutaway curve
+    // at a grazing angle): hand the mesh back but say so
+    if (r.meta.shape === 'tstyle') r.warnings.push('The mesh has open edges at this pocket length (' + (+(input.pocketLengthIn || DEFAULTS.pocketLengthIn)).toFixed(2) + ' in on the T-Style, where the block corner meets the cutaway curve at a grazing angle). Change the pocket length by 0.15 in or more before slicing.');
     return r;
   }
 
