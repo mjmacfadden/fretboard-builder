@@ -360,7 +360,7 @@
     // cutaway side, closed part: the notch's own straight wall (x = notchHalf, from his inner end to the opening); a narrower pocket would leave a
     // slit between it and the pocket, so that is filled; a wider pocket simply cuts into the wall
     var openOn = !(p.pocketOpen === false || p.pocketOpen === 'false' || p.pocketOpen === 0);
-    var openY = L - (P.x1 - TSTYLE_OPEN_X) * sy;   // (his opening point; moved to where the wall is last 1 mm thick, below)
+    var openY = L - (P.x1 - TSTYLE_OPEN_X) * sy;   // (his opening point: the notch wall ends where the outline curves away)
     if (notchHalf > pocketHalf) parts.push([[mir * (pocketHalf - 0.01), Math.min(notchIn, L - pl) - 0.01], [mir * (notchHalf + 0.05), Math.min(notchIn, L - pl) - 0.01], [mir * (notchHalf + 0.05), openY], [mir * (pocketHalf - 0.01), openY]]);
     // a short pocket would leave only a few mm of closed wall (pocket 2.0 in: 5.5 mm), which is too short to be a wall: keep at least 12 mm
     var minClosed = 12, closedEnd = L - pl + minClosed;
@@ -368,22 +368,7 @@
       [mir * Math.max(side, notchHalf + 0.05), closedEnd], [mir * (pocketHalf - 0.01), closedEnd]]);
     if (!openOn) { var cw = Math.max(side, notchHalf + 0.05), cy0 = Math.min(notchIn, L - pl - wallT) - 0.01; parts = [raw, [[-cw, cy0], [cw, cy0], [cw, L], [-cw, L]]]; }   // closed: one wall rectangle each side, the notch filled flat
     var poly = tstyleUnion(parts);
-    // the cutaway curve meets the pocket's edge at a shallow angle, which leaves the closed wall as a needle-thin wedge at its end
-    // (it cannot be printed and can break the slicing); the wall ends, square, where it has thinned to 1 mm
-    var wallEnd = openY, minT = 1.0, ySc, tPrev = null;
-    for (ySc = Math.min(notchIn, L - pl) + 2; openOn && ySc < L; ySc += 0.05) {
-      var xsc = [];
-      for (var iw = 0; iw < poly.length; iw++) {
-        var wa = poly[iw], wb = poly[(iw + 1) % poly.length];
-        if ((wa[1] - ySc) * (wb[1] - ySc) < 0) xsc.push(mir * (wa[0] + (ySc - wa[1]) / (wb[1] - wa[1]) * (wb[0] - wa[0])));
-      }
-      xsc = xsc.filter(function (u) { return u > pocketHalf - 0.3; }).sort(function (u, v) { return u - v; });
-      var tNow = xsc.length ? xsc[0] - pocketHalf : null;
-      if (tNow !== null && tPrev !== null && tPrev >= minT && tNow < minT) { wallEnd = ySc; break; }
-      if (tNow !== null) tPrev = tNow;
-    }
-    if (openOn && wallEnd < L) poly = tstyleDiff(poly, [[mir * (pocketHalf - 0.001), wallEnd], [mir * (pocketHalf + minT + 0.6), wallEnd], [mir * (pocketHalf + minT + 0.6), L + 1], [mir * (pocketHalf - 0.001), L + 1]]);
-    openY = wallEnd;
+    if (openOn && closedEnd > openY) openY = closedEnd;   // (the wall rectangle above runs on to there)
     if (!openOn) openY = undefined;
     // c1: where the lower bout is widest (the sides run straight there)
     var c1 = 0, wBest = 0;
@@ -393,18 +378,6 @@
     }
     return { kind: 'tstyle', L: L, W: W, poly: poly, c1: c1, side: side, raw: raw, scale: [sx, sy], openFromY: openOn ? openY : undefined,
       cutawaySide: p.leftHanded ? 'left' : 'right' };
-  }
-  function tstyleDiff(poly, rect) {
-    var c = new ClipperLib.Clipper(), sol = new ClipperLib.Paths();
-    function toP(pp) { var ar = pp.map(function (q) { return { X: Math.round(q[0] * 1000), Y: Math.round(q[1] * 1000) }; }); if (ClipperLib.Clipper.Area(ar) < 0) ar.reverse(); return ar; }
-    c.AddPath(toP(poly), ClipperLib.PolyType.ptSubject, true);
-    c.AddPath(toP(rect), ClipperLib.PolyType.ptClip, true);
-    c.Execute(ClipperLib.ClipType.ctDifference, sol, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
-    var best = sol[0];
-    sol.forEach(function (q) { if (Math.abs(ClipperLib.Clipper.Area(q)) > Math.abs(ClipperLib.Clipper.Area(best))) best = q; });
-    ClipperLib.Clipper.CleanPolygon(best, 20);
-    if (ClipperLib.Clipper.Area(best) < 0) best.reverse();
-    return best.map(function (q) { return [q.X / 1000, q.Y / 1000]; });
   }
   function tstyleUnion(paths) {
     var c = new ClipperLib.Clipper(), sol = new ClipperLib.Paths();
@@ -1051,9 +1024,9 @@
       r2 = buildOnce(input, 0, jit[i]);
       if (!meshBadEdges(r2.body)) { r2.meta.neckBlock.jitterMm = jit[i]; return r2; }
     }
-    // Still not clean (seen only with the T-Style pocket length near 1.9-2.05 in, where the block's rounded corner meets the cutaway curve
-    // at a grazing angle): hand the mesh back but say so
-    if (r.meta.shape === 'tstyle') r.warnings.push('The mesh has open edges at this pocket length (' + (+(input.pocketLengthIn || DEFAULTS.pocketLengthIn)).toFixed(2) + ' in on the T-Style, where the block corner meets the cutaway curve at a grazing angle). Change the pocket length by 0.15 in or more before slicing.');
+    // Still not clean (seen only for a very small T-Style pocket, about 1.25 x 2.0 in, where the block's rounded corner meets the cutaway
+    // curve at a grazing angle): hand the mesh back but say so
+    if (r.meta.shape === 'tstyle') r.warnings.push('The mesh has open edges at this pocket size (' + (+(input.pocketWidthIn || DEFAULTS.pocketWidthIn)).toFixed(2) + ' x ' + (+(input.pocketLengthIn || DEFAULTS.pocketLengthIn)).toFixed(2) + ' in on the T-Style, where the block corner meets the cutaway curve at a grazing angle). Change the pocket width or length by 0.1 in or more before slicing.');
     return r;
   }
 
