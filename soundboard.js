@@ -52,6 +52,7 @@
     holeSpacingMm: 0,        // between the two f-holes, or between ports; 0 = automatic
     holeAngleDeg: null,      // tilt; null = automatic
     holeShrink: 0,           // graduated holes: each hole this fraction of the one before (0.3-1); 0 = automatic (0.69)
+    holeMirror: false,       // slim F-hole / lightning bolt: flip the shape left-right
     holeSide: 'bass',        // graduated holes: which side of the centreline the column sits on (bass | treble)
     kerfMm: 0.18,            // laser kerf (cut width), CO2 on 1/8" ply: about 0.15-0.2
     pressFitMm: 0.05,        // interference per side at the rim (finished top this much bigger)
@@ -81,13 +82,34 @@
     ['rosette', 'Filigree rosette'],
     ['crescent', 'Crescent'],
     ['wave', 'Wave slot'],
-    ['graduated', 'Graduated holes']
+    ['graduated', 'Graduated holes'],
+    ['f-slim', 'Slim F-hole'],
+    ['bolt', 'Lightning bolt']
   ];
   // Graduated holes: the defaults come from a three-hole ukulele-style top: a
   // column of round holes parallel to the strings on the upper bout, about
   // 1.3", 0.9", 0.6" across, getting smaller towards the bridge, evenly
   // and closely spaced.
   var GRAD = { count: 3, sizeMm: 1.3 * IN, shrink: 0.69, gapOfSize: 0.56, fromNeckEndMm: 2.2 * IN, xOfWidth: 0.25, minShrinkFit: 0.7 };
+
+  // Slim F-hole and Lightning bolt: outlines imported from the drawing of the
+  // single-cutaway body (12.9" long = 925.79 units of its x range, so one
+  // unit = FILE_MM). The paths are kept exactly as drawn (SVG path data) and
+  // flattened densely; in that drawing x runs from the tail (38.87) to the neck
+  // end (964.66) and y across the body about y = 425.43, which is how the
+  // body builder places its single-cutaway outline (along = x, across = y - 425.43).
+  var FILE = { x0: 38.87, x1: 964.66, yc: 425.43 };
+  var FILE_MM = 327.66 / (FILE.x1 - FILE.x0);
+  var IMPORTED = {
+    'f-slim': {
+      d: "M133.91,144.14s141.77-17.99,277.44-3.92c-31.68,9.57-49.75,23.95-49.75,23.95,0,0,99.76-.54,244.56,51.66-191.51-40.99-316.34-31.84-316.34-31.84,0,0,16.57-12.65,39.27-27.43-25.82-11.62-195.18-12.41-195.18-12.41Z",
+      along: 117.204, across: -88.515, frac: -0.70, alongFrac: 0.3577
+    },
+    'bolt': {
+      d: "M485.07,195.38c4,20.08-25.43,22.03-38.68,19.64-16.48-2.98-16.4-20.71-.07-22.23.25-.88-1.45-1.36-2.04-1.51-7.18-1.9-21.38-2.24-29.31-2.64-26.66-1.35-53.19.54-79.35,5.58-25.03-13.7-52.29-23.95-80.43-29.42-24.2-4.7-54.63-4.09-76.91-13.83-11.16-4.88-21.63-18.68-10.25-29.21,7.56-7,26.74-7.78,36.16-5.21,15.23,4.15,13.03,19.95-1.73,22.16,1,.79,2.6,1.32,3.85,1.56,9.42,1.83,23.79,2.49,33.74,3.23,31.17,2.31,62.7,2.57,93.51-2.79,18.09,9.03,37.76,18.02,57.39,23.27,22.78,6.1,45.9,6.35,68.34,12.44,9.59,2.6,23.57,7.75,25.8,18.96",
+      along: 101.013, across: -91.991, frac: -0.7055, alongFrac: 0.3083
+    }
+  };
   var F_VARIANTS = [['classic', 'Classic (electric)'], ['violin', 'Violin'], ['ornamental', 'Ornamental']];
 
   // Pickup cutouts in the top (length across the strings x width along
@@ -212,6 +234,43 @@
     return out;
   }
 
+
+  // SVG path data (M m L l H h V v C c S s Z z) -> one polygon, every curve in
+  // `n` pieces
+  function flattenSvgPath(d, n) {
+    var tok = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g), i = 0, cmd = null, x = 0, y = 0, sx = 0, sy = 0, lc = null, pts = [];
+    function num() { return parseFloat(tok[i++]); }
+    function isNum() { return i < tok.length && !/^[a-zA-Z]$/.test(tok[i]); }
+    function cubic(x1, y1, x2, y2, x3, y3) {
+      for (var k = 1; k <= n; k++) { var t = k / n, u = 1 - t; pts.push([u * u * u * x + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3, u * u * u * y + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3]); }
+      lc = [x2, y2]; x = x3; y = y3;
+    }
+    while (i < tok.length) {
+      if (/^[a-zA-Z]$/.test(tok[i])) cmd = tok[i++];
+      var rel = cmd === cmd.toLowerCase(), C = cmd.toUpperCase(), ox = rel ? x : 0, oy = rel ? y : 0, a, b, c, dd, e, f;
+      if (C === 'Z') { x = sx; y = sy; lc = null; continue; }
+      if (C === 'M') { x = ox + num(); y = oy + num(); sx = x; sy = y; pts.push([x, y]); cmd = rel ? 'l' : 'L'; lc = null; }
+      else if (C === 'L') { x = ox + num(); y = oy + num(); pts.push([x, y]); lc = null; }
+      else if (C === 'H') { x = ox + num(); pts.push([x, y]); lc = null; }
+      else if (C === 'V') { y = oy + num(); pts.push([x, y]); lc = null; }
+      else if (C === 'C') { a = ox + num(); b = oy + num(); c = ox + num(); dd = oy + num(); e = ox + num(); f = oy + num(); cubic(a, b, c, dd, e, f); }
+      else if (C === 'S') { a = lc ? 2 * x - lc[0] : x; b = lc ? 2 * y - lc[1] : y; c = ox + num(); dd = oy + num(); e = ox + num(); f = oy + num(); cubic(a, b, c, dd, e, f); }
+      else throw new Error('unsupported path command ' + cmd);
+      void isNum;
+    }
+    return pts;
+  }
+  var importedCache = {};
+  // the shape in body axes (x across, y along) at true size for the 12.9" drawing, centred on its bounding box
+  function importedShape(key) {
+    if (importedCache[key]) return importedCache[key];
+    var raw = flattenSvgPath(IMPORTED[key].d, 64), x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    raw.forEach(function (q) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
+    var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    var pts = raw.map(function (q) { return [(q[1] - cy) * FILE_MM, (q[0] - cx) * FILE_MM]; });
+    return (importedCache[key] = { pts: pts, alongMm: (x1 - x0) * FILE_MM, acrossMm: (y1 - y0) * FILE_MM });
+  }
+
   // one design -> hole paths in body coordinates, plus the parameters used
   function holes(o, ctx) {
     var st = o.soundHole, L = ctx.L, Y = o.holeYPct > 0 ? o.holeYPct / 100 * L : null;
@@ -333,6 +392,35 @@
       used.count = n; used.spacingMm = col.gap; used.shrink = shrink; used.side = side < 0 ? 'bass' : 'treble'; used.fitted = fitted;
       used.sizesMm = col.circles.map(function (c) { return c.d; }); used.centres = col.circles.map(function (c) { return [c.x, c.y]; });
       used.shifted = autoY || autoX ? { yMm: yStart - cy, xMm: Math.abs(xStart) - Math.abs(cx) } : null;
+    } else if (st === 'f-slim' || st === 'bolt') {
+      // imported outline (true size for the 12.9" drawing), moved / scaled /
+      // turned / mirrored; the defaults sit where the shape sits on the
+      // single-cutaway drawing
+      var sh = importedShape(st), im = IMPORTED[st], ratio = L / 327.66;
+      var iAutoSize = !(o.holeSizeMm > 0), iAutoX = o.holeXMm === null || o.holeXMm === undefined || o.holeXMm === '' || !isFinite(Number(o.holeXMm)), iAutoY = Y === null;
+      var iSize = iAutoSize ? sh.alongMm * ratio : o.holeSizeMm, iAng = num(o.holeAngleDeg, 0), iMir = (o.holeMirror === true) !== (ctx.shape === 'tstyle' && ctx.leftHanded);   // a left-handed T-Style mirrors the whole drawing, hole included
+      var lefty = ctx.leftHanded ? -1 : 1, yDef, xDef;
+      if (ctx.shape === 'tstyle') { yDef = im.along * ratio; xDef = lefty * im.across * ratio; }
+      else { yDef = im.alongFrac * L; xDef = im.frac * W(yDef) / 2; }
+      var iy0 = iAutoY ? yDef : Y, ix0 = iAutoX ? xDef : Number(o.holeXMm), ifit = false, ik = iSize / sh.alongMm, icx = ix0, icy = iy0, ipaths = null;
+      var iSteps = iAutoSize ? [1, 0.96, 0.92, 0.88, 0.84, 0.8, 0.76, 0.72, 0.7] : [1];
+      function iPlace(kk, px, py) { return [P(xform(sh.pts.map(function (q) { return [q[0] * kk, q[1] * kk]; }), px, py, iAng, iMir))]; }
+      for (var is = 0; is < iSteps.length && !ifit; is++) {
+        var kk = ik * iSteps[is], sgn = ix0 < 0 ? -1 : 1;
+        for (var ddx = 0; ddx <= (iAutoX ? 45 : 0) && !ifit; ddx += 3) {
+          for (var ddy = 0; ddy <= (iAutoY ? 24 : 0) && !ifit; ddy += 4) {
+            [ddy, -ddy].forEach(function (dy) {
+              if (ifit || (ddy === 0 && dy !== 0 && false)) return;
+              var cand = iPlace(kk, ix0 - sgn * ddx, iy0 + dy);
+              if (!ctx.fits || ctx.fits(cand)) { ifit = true; ipaths = cand; icx = ix0 - sgn * ddx; icy = iy0 + dy; ik = kk; }
+            });
+          }
+        }
+        if (!iAutoX && !iAutoY) break;
+      }
+      if (!ifit) { ipaths = iPlace(ik, ix0, iy0); icx = ix0; icy = iy0; }
+      out = ipaths; size = sh.alongMm * ik; cx = icx; cy = icy; ang = iAng;
+      used.fitted = ifit; used.mirror = iMir; used.scale = ik; used.widthMm = sh.acrossMm * ik;
     } else if (st === 'wave') {
       size = o.holeSizeMm > 0 ? o.holeSizeMm : Math.max(50, Math.min(130, 0.34 * L));
       cy = Y !== null ? Y : 0.5 * L;
@@ -387,6 +475,7 @@
     out.calibration = !(out.calibration === false || out.calibration === 'false');
     out.plateMarks = out.plateMarks === true || out.plateMarks === 'true';
     if (!HOLE_STYLES.some(function (h) { return h[0] === out.soundHole; })) out.soundHole = 'none';
+    out.holeMirror = out.holeMirror === true || out.holeMirror === 'true';
     out.holeSide = out.holeSide === 'treble' ? 'treble' : 'bass';
     if (!F_VARIANTS.some(function (h) { return h[0] === out.fVariant; })) out.fVariant = 'classic';
     out.kerfMm = Math.max(0, Math.min(1, out.kerfMm));
@@ -427,7 +516,7 @@
       return Math.max.apply(null, xs) - Math.min.apply(null, xs);
     }
     var bb = bounds(M(finished)), blockY0 = bounds(M(block))[1];
-    var ctx = { L: L, widthAt: widthAt, maxWidth: bb[2] - bb[0], blockY0: blockY0 };
+    var ctx = { shape: meta.shape, leftHanded: !!meta.leftHanded, L: L, widthAt: widthAt, maxWidth: bb[2] - bb[0], blockY0: blockY0 };
 
     // screws (screw-on top) and plate marks
     var screws = meta.screwTop ? meta.screwTop.screws.map(function (s) { return { x: s.x, y: s.y }; }) : [];
@@ -451,11 +540,12 @@
     var keepOut = headKeep.length ? union(blockKeep.concat(headKeep)) : blockKeep;
     ctx.fits = function (paths) {
       var pp = union(paths);
-      return area(diff(pp, land)) < 0.05 && area(inter(pp, keepOut)) < 0.05;
+      return area(diff(pp, land)) < 0.0005 && area(inter(pp, keepOut)) < 0.0005;
     };
 
     // the sound hole design
     var h = holes(o, ctx), H = h.paths;
+    if ((o.soundHole === 'f-slim' || o.soundHole === 'bolt') && h.used.fitted === false) warnings.push('The ' + (o.soundHole === 'bolt' ? 'lightning bolt' : 'slim F-hole') + ' does not fit where it is: there is no spot that keeps it ' + GLUE_MARGIN_MM + ' mm clear of the glue shelf (' + (shelfW + GLUE_MARGIN_MM).toFixed(0) + ' mm in from the rim), the neck block and notch, and the screw heads at this size. Make it smaller, or move it (Across / Along); the checks below show what collides.');
     if (o.soundHole === 'graduated' && h.used.fitted === false) warnings.push('Graduated holes: there is no spot on this body that keeps them ' + GLUE_MARGIN_MM + ' mm clear of the glue shelf (' + (shelfW + GLUE_MARGIN_MM).toFixed(0) + ' mm in from the rim), the neck block and notch, and the screw heads at this size and spacing. Make the holes smaller, lower the count, reduce the shrink ratio or spacing, or set the position by hand; the checks below show what collides.');
 
     // pickup cutouts

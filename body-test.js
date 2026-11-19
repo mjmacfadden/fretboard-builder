@@ -970,6 +970,111 @@ function checkTabs(r, p, tag) {
   console.log(`Body S ok: ${n} graduated-hole soundboards (6 bodies x sides / pickups / counts / sizes / spacing / kerf): 1.3in largest, shrink ratio, equal gaps, one column parallel to the strings, >= shelf + 3 mm from the rim, >= 3 mm from the neck block / notch and screw heads, cuts kerf-narrower; ${shifted} nudged to clear; impossible placements warned (worst margin over need ${minMargin.toFixed(2)} mm)`);
 }
 
+// === Body T: the T-Style pocket sits where his notch is ======================
+// From t-style-with-pocket-and-holes.svg (cls-1: the outline with the neck notch,
+// x 748.66-964.66, y 371.43-479.43, r = 18 corners), outline x range 38.87-964.66
+// = 12.9in. The pocket spec (2.75 x 1.5in, 1/4in corners, never scaled) is anchored to
+// the notch's open end and centre line.
+{
+  const s = 12.9 * IN / (964.66 - 38.87), yc = 425.43, nl = (964.66 - 748.66) * s, nw = (479.43 - 371.43) * s, nr = 18 * s;
+  const r = build('t-style-false-plate', P('t-style')), m = r.meta, pk = m.pocket;
+  approx(nw / IN, 1.505, 0.001, 'T: his notch is 1.505in wide (the 1.5in neck + 0.1 mm)');
+  approx(nl / IN, 3.01, 0.01, 'T: his notch is 3.01in long (longer than the 2.75in spec)');
+  approx(nr, 6.35, 0.05, 'T: his notch corners are 1/4in radius');
+  approx(pk.y1, m.L, 1e-6, 'T: pocket open end = the neck end, like his notch');
+  approx((pk.y1 - pk.lengthMm) , m.L - 2.75 * IN, 1e-6, 'T: pocket 2.75in long (spec kept, not his 3.01in)');
+  approx(pk.widthMm - 2 * 0.15 , 1.5 * IN, 1e-6, 'T: pocket 1.5in + fit wide');
+  // centre line: the outline's neck end edge is the pocket width + a shell wall each side, centred on the pocket (across = 0),
+  // i.e. his notch's own edges (+/- 19.1 mm) with the wall added
+  const sh = B.shapeOf(P('t-style')), op = B.outlinePoints(sh);
+  const edge = op.filter(q => Math.abs(q[1] - m.L) < 0.02).map(q => q[0]);
+  assert.ok(edge.length >= 2, 'T: outline has a straight neck end');
+  approx(Math.min.apply(null, edge), -(pk.widthMm / 2 + m.wallMm), 1e-6, 'T: outline neck end edge, bass side = pocket half width + wall');
+  approx(Math.max.apply(null, edge), pk.widthMm / 2 + m.wallMm, 1e-6, 'T: ... and treble side: centred on the pocket centre line');
+  approx(pk.widthMm / 2, nw / 2, 0.2, 'T: pocket half width matches his notch');
+  assert.strictEqual(pk.corners, 'round', 'T: round corners by default');
+  console.log(`Body T ok: his notch ${(nl / IN).toFixed(2)} x ${(nw / IN).toFixed(3)}in (${nl.toFixed(1)} x ${nw.toFixed(1)} mm, r ${nr.toFixed(2)} mm) vs the spec pocket 2.75 x 1.5in: same open end and centre line, spec kept (inner end ${(nl - 2.75 * IN).toFixed(1)} mm further out in his drawing)`);
+}
+
+// === Body U: Slim F-hole and Lightning bolt (imported outlines) =============
+{
+  const SB = require('./soundboard.js');
+  const ref = { 'f-slim': { name: 'Slim F-hole', area: 971.689, bbox: [33.637, -102.846, 200.771, -74.184], c: [117.204, -88.515] },
+    bolt: { name: 'Lightning bolt', area: 1231.201, bbox: [43.973, -109.797, 158.052, -74.185], c: [101.013, -91.991] } };   // from the drawing with an independent sampling (along, across), mm
+  const bbox = ps => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; ps.forEach(pp => pp.forEach(q => { a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); d = Math.max(d, q[1]); })); return [a, b, c, d]; };
+  const pArea = pp => Math.abs(pp.reduce((t, q, i) => { const w = pp[(i + 1) % pp.length]; return t + q[0] * w[1] - w[0] * q[1]; }, 0) / 2);
+  const holeOf = sb => sb.layers.inner.filter(pp => pp.length > 20);
+  const ptSeg = (px, py, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1; const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / l2)); return Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy); };
+  const distTo = (polys, x, y) => Math.min.apply(null, polys.map(pp => Math.min.apply(null, pp.map((a, i) => ptSeg(x, y, a, pp[(i + 1) % pp.length])))));
+  const inPoly = (polys, x, y) => polys.reduce((w, pp) => { let c = false; for (let i = 0, j = pp.length - 1; i < pp.length; j = i++) if ((pp[i][1] > y) !== (pp[j][1] > y) && x < (pp[j][0] - pp[i][0]) * (y - pp[i][1]) / (pp[j][1] - pp[i][1]) + pp[i][0]) c = !c; return c ? w + 1 : w; }, 0) % 2 === 1;
+  const ts = B.build(B.styleParams('t-style')).meta;
+  let n = 0;
+  Object.keys(ref).forEach(st => {
+    const R = ref[st];
+    assert.ok(SB.HOLE_STYLES.some(h => h[0] === st && h[1] === R.name), `U: style "${R.name}" listed`);
+    // true size and position on the T-Style (kerf 0 = the nominal outline)
+    const sb = SB.build(ts, { soundHole: st, kerfMm: 0 }), hp = holeOf(sb), bb = bbox(hp.map(pp => pp.map(q => [q[1], q[0]])));   // (along, across)
+    assert.strictEqual(hp.length, 1, `U: ${st} one cut-out`);
+    approx(pArea(hp[0]), R.area, R.area * 0.004, `U: ${st} area as drawn (${pArea(hp[0]).toFixed(1)} vs ${R.area} mm2)`);
+    R.bbox.forEach((v, i) => approx(bb[i], v, 0.06, `U: ${st} bounding box edge ${i} as drawn`));
+    assert.ok(sb.hole.fitted && sb.warnings.length === 0, `U: ${st} defaults fit the T-Style with no warning`);
+    approx(sb.hole.x, R.c[1], 0.01, `U: ${st} default across = where it sits in the drawing`);
+    approx(sb.hole.y, R.c[0], 0.01, `U: ${st} default along = where it sits in the drawing`);
+    // kerf: inner cut is the nominal shape shrunk by kerf/2
+    const kf = SB.build(ts, { soundHole: st }), kb = bbox(holeOf(kf)), nb = bbox(hp);
+    assert.ok(pArea(holeOf(kf)[0]) < R.area && kb[2] - kb[0] < nb[2] - nb[0] && kb[0] > nb[0], `U: ${st} kerf shrinks the cut`);
+    approx(area([toC(holeOf(kf)[0])]) , area([toC(hp[0])]) - kf.kerfMm / 2 * perimOf(hp[0]), 0.4 + 0.02 * R.area / 100, `U: ${st} cut area = nominal less kerf/2 all round`);
+    // size, rotation, mirror, position
+    const big = SB.build(ts, { soundHole: st, kerfMm: 0, holeSizeMm: 100, holeXMm: -60, holeYPct: 50 }), bg = bbox(holeOf(big));
+    approx(bg[3] - bg[1], 100, 0.06, `U: ${st} size = the shape's length (100 mm)`);
+    approx(big.hole.x, -60, 1e-9, `U: ${st} X by hand`); approx(big.hole.y, 0.5 * ts.L, 1e-6, `U: ${st} Y by hand`);
+    approx((bg[0] + bg[2]) / 2, (bbox([holeOf(SB.build(ts, { soundHole: st, kerfMm: 0, holeSizeMm: 100, holeXMm: -60, holeYPct: 50, holeMirror: true }))[0]])[0] + bbox([holeOf(SB.build(ts, { soundHole: st, kerfMm: 0, holeSizeMm: 100, holeXMm: -60, holeYPct: 50, holeMirror: true }))[0]])[2]) / 2, 0.06, `U: ${st} mirror keeps the centre`);
+    const mir = SB.build(ts, { soundHole: st, kerfMm: 0, holeXMm: -60, holeYPct: 50, holeMirror: true }), unm = SB.build(ts, { soundHole: st, kerfMm: 0, holeXMm: -60, holeYPct: 50 });
+    // mirrored = reflected across the hole's own centre line (x -> -x about -60)
+    const mb = holeOf(mir)[0].map(q => [-120 - q[0], q[1]]);
+    approx(area([toC(mb)]), area([toC(holeOf(unm)[0])]), 0.01, `U: ${st} mirror has the same area`);
+    const zones = (pp) => [Math.min.apply(null, pp.map(q => q[0])), Math.max.apply(null, pp.map(q => q[0]))];
+    approx(zones(mb)[0], zones(holeOf(unm)[0])[0], 0.06, `U: ${st} mirror is the reflection (left edge)`);
+    const dist = (a, b) => Math.max.apply(null, a.map(q => Math.min.apply(null, b.map(w => Math.hypot(q[0] - w[0], q[1] - w[1])))));
+    assert.ok(dist(holeOf(mir)[0].filter((q, i) => i % 7 === 0), holeOf(unm)[0]) > 1, `U: ${st} mirror is a different shape`);
+    const rot = SB.build(ts, { soundHole: st, kerfMm: 0, holeXMm: -60, holeYPct: 50, holeAngleDeg: 90 }), rb = bbox(holeOf(rot)), ub = bbox(holeOf(unm));
+    approx(rb[2] - rb[0], ub[3] - ub[1], 0.08, `U: ${st} turned 90 degrees swaps the extents`);
+    approx(rb[3] - rb[1], ub[2] - ub[0], 0.08, `U: ${st} ... both ways`);
+    approx(pArea(holeOf(rot)[0]), pArea(holeOf(unm)[0]), 0.05, `U: ${st} rotation keeps the area`);
+    // every body style: fits, margins from the rim / block / notch / screws, kerf, pickups clear
+    B.STYLE_KEYS.forEach(k => {
+      const m = B.build(B.styleParams(k)).meta, shelfW = m.shelf.widthMm;
+      [{}, { holeMirror: true }, { pickup: 'humbucker' }, { holeAngleDeg: 20 }, { holeSizeMm: 80 }].forEach(o => {
+        const sb2 = SB.build(m, Object.assign({ soundHole: st, kerfMm: 0 }, o)), tag = `U: ${k} ${st} ${JSON.stringify(o)}`;
+        const hh = holeOf(sb2).filter(pp => { const q = bbox([pp]); return q[0] < sb2.hole.x + 1 && q[2] > sb2.hole.x - 1 && q[1] < sb2.hole.y + 1 && q[3] > sb2.hole.y - 1 && pp.length > 100; });   // (not a pickup cut-out)
+        assert.ok(sb2.hole.fitted && sb2.warnings.length === 0, `${tag}: fits with no warning (${sb2.warnings.join(' | ').slice(0, 100)})`);
+        assert.strictEqual(hh.length, 1, `${tag}: one cut-out`);
+        const op = m.topPanel.opening, bf = m.topPanel.blockFootprint;
+        hh[0].forEach(q => {
+          assert.ok(inPoly(op, q[0], q[1]), `${tag}: on the top`);
+          assert.ok(distTo(op, q[0], q[1]) >= shelfW + 3 - 0.08, `${tag}: >= shelf + 3 mm from the rim (${distTo(op, q[0], q[1]).toFixed(2)})`);
+          assert.ok(!inPoly(bf, q[0], q[1]) && distTo(bf, q[0], q[1]) >= 3 - 0.08, `${tag}: >= 3 mm from the neck block / notch (${distTo(bf, q[0], q[1]).toFixed(2)})`);
+          (m.screwTop ? m.screwTop.screws : []).forEach(sc => assert.ok(Math.hypot(sc.x - q[0], sc.y - q[1]) - m.screwTop.headMm / 2 >= 3 - 0.08, `${tag}: clear of screw heads`));
+        });
+        if (o.pickup) assert.ok(!sb2.problems.some(p => /pickup-hole|pickup-block|pickup-shelf/.test(p.kind)), `${tag}: pickup clear of the hole`);
+        n++;
+      });
+    });
+    // left-handed T-Style: the default position mirrors with the body
+    const lt = B.build(Object.assign(B.styleParams('t-style'), { leftHanded: true })).meta, lsb = SB.build(lt, { soundHole: st });
+    approx(lsb.hole.x, -R.c[1], 0.01, `U: ${st} left-handed T-Style: default on the other side`);
+    approx(lsb.hole.x, -R.c[1], 0.01, `U: ${st} left-handed T-Style: default position mirrored, no nudge`); approx(lsb.hole.y, R.c[0], 0.01, `U: ${st} left-handed: same place along`);
+    const lh = holeOf(SB.build(lt, { soundHole: st, kerfMm: 0 }))[0], rh = holeOf(SB.build(ts, { soundHole: st, kerfMm: 0 }))[0];
+    approx(Math.max.apply(null, lh.map(q => Math.min.apply(null, rh.map(w => Math.hypot(q[0] + w[0], q[1] - w[1]))))), 0, 0.15, `U: ${st} left-handed T-Style: the hole is the mirror image`);
+    // impossible: too big, placed by hand
+    const bad = SB.build(B.build(B.styleParams('license-plate')).meta, { soundHole: st, holeSizeMm: 260, holeXMm: -50, holeYPct: 50 });
+    assert.ok(!bad.hole.fitted && bad.warnings.some(w => /does not fit where it is/.test(w)) && bad.problems.length > 0, `U: ${st} impossible placement warned and flagged`);
+  });
+  function perimOf(pp) { return pp.reduce((t, q, i) => { const w = pp[(i + 1) % pp.length]; return t + Math.hypot(w[0] - q[0], w[1] - q[1]); }, 0); }
+  function toC(pp) { const q = pp.map(v => ({ X: Math.round(v[0] * S), Y: Math.round(v[1] * S) })); return ClipperLib.Clipper.Area(q) < 0 ? q.reverse() : q; }
+  console.log(`Body U ok: Slim F-hole and Lightning bolt: imported outlines true to the drawing (area within 0.4%, box within 0.06 mm), default position on the T-Style = the drawing, kerf shrink, size / X / Y / rotation / mirror, ${n} body-style placements clear (>= shelf + 3 mm, >= 3 mm from block / notch / screws, pickups clear), left-handed mirror, impossible placement warned`);
+}
+
 // === Body K: random shapes stay watertight ==================================
 {
   let seed = 20261113;

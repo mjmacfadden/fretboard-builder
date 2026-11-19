@@ -159,6 +159,8 @@
         <option value="crescent">Crescent</option>
         <option value="wave">Wave slot</option>
         <option value="graduated">Graduated holes</option>
+        <option value="f-slim">Slim F-hole</option>
+        <option value="bolt">Lightning bolt</option>
       </select>
     </label>
     <label id="fvariant-row" hidden>
@@ -180,6 +182,7 @@
         <span class="row"><input type="number" id="holeCount" value="" min="1" max="24" step="1" placeholder="auto"></span></label>
       <label id="grad-rows" hidden>Side <span class="hint">(graduated holes: which side of the centreline; “Across” is then the distance from it)</span>
         <select id="holeSide"><option value="bass" selected>Bass side</option><option value="treble">Treble side</option></select></label>
+      <label id="mirror-row" hidden><span class="row"><input type="checkbox" id="holeMirror"> Mirror <span class="hint">(slim F-hole / lightning bolt: flip left-right; Size = the shape's length, blank = true size for the 12.9″ drawing scaled with the body; Angle turns it; Across / Along move its centre; blank = where it sits on the drawing)</span></span></label>
       <label id="shrink-row" hidden>Shrink ratio <span class="hint">(each hole this fraction of the one before, towards the bridge; blank = 0.69, e.g. 1.3″ → 0.9″ → 0.6″)</span>
         <span class="row"><input type="number" id="holeShrink" value="" min="0.3" max="1" step="0.01" placeholder="0.69"></span></label>
       <label id="spacing-row">Spacing <span class="hint">(between the two f-holes / slashes, or the ports; for graduated holes the gap between the edges; blank = auto)</span>

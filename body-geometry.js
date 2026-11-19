@@ -252,8 +252,14 @@
   // ------------------------------------------------------------------
   // T-Style: outline traced from a drawing of the single-cutaway slab
   // body (t-style-body-outline.svg, path cls-1), neck end on the right.
-  // TSTYLE_POCKET is the drawing's neck pocket marker (cls-2): its right
-  // end is the neck end and its centre line is the body's centre line.
+  // TSTYLE_POCKET is the drawing's neck pocket (the marker in the first file,
+  // the notch cut into the outline in t-style-with-pocket-and-holes.svg: same
+  // rectangle, x 748.66-964.66, y 371.43-479.43, r = 18 corners): its right
+  // end is the neck end and its centre line is the body's centre line. The
+  // builder keeps the pocket SPEC (2.75 x 1.5 in, never scaled) and anchors it
+  // to that open end and centre line; the drawing's notch is 3.01 in long
+  // (216 units) by 1.505 in wide (108 units), so the spec pocket stops 6.6 mm
+  // short of the notch's inner end.
   // ------------------------------------------------------------------
   var TSTYLE_PATH = 'M814.57,506.07c-13.33,15.22-34.93,69.28,38.53,115.61,42.39,26.73,97.73,24.06,97.73,72.12,0,37.82-48.46,60.81-106.19,60.81-114.58-7.26-153.26-57.69-213.83-60.07-45.27-1.78-114.72,28.21-174.6,60.73-110.3,50.85-190.81,55.59-253.99,43.02-20.92-4.16-49.38-20.42-75.46-40.38-61.61-47.13-81.46-168.17-87.85-241.27-.02-.15-.03-.3-.04-.45v-177.63c.05-.63.11-1.27.16-1.92,5.2-60.3,18.96-150.47,55.37-205.37,57.51-79.17,160.36-122.54,361.81-29.68,59.88,32.52,129.33,62.51,174.6,60.73,60.57-2.38,99.25-52.82,213.83-60.07,139.08-2.37,114.68,120.45,75.54,178.14-45.65,67.29,44.49,77.21,44.49,91.04v108h-17.26l-5.22.1s-31.97-.1-64.14-.1-53.78,15.56-63.48,26.64Z';
   var TSTYLE_POCKET = { x0: 748.67, x1: 964.67, y0: 371.43, y1: 479.43 };
@@ -1611,7 +1617,7 @@
     var screwIn = screwLengthIn(screwMm);
 
     var meta = {
-      style: p.style, shape: sh.kind, lengthMm: size[1], widthMm: size[0], depthMm: D, L: L,
+      style: p.style, shape: sh.kind, leftHanded: !!p.leftHanded, lengthMm: size[1], widthMm: size[0], depthMm: D, L: L,
       naturalLengthMm: natural[1], naturalWidthMm: natural[0], outlineScale: scale, scaled: scale < 1 - 1e-9,
       bedMm: p.bedMm, bedMarginMm: p.bedMarginMm, bedLimitMm: bedLimit, fitsBed: fitsBed,
       wallMm: p.wallMm, floorMm: p.floorMm,

@@ -36,6 +36,7 @@
     SB_NUM.forEach(function (k) { var v = parseFloat($(k).value); o[k] = isFinite(v) ? v : null; });
     ['holeSizeMm', 'holeYPct', 'holeCount', 'holeSpacingMm', 'holeShrink', 'pickupYPct', 'pickupXMm', 'pickupSpacingMm', 'pickupAngleDeg'].forEach(function (k) { if (o[k] === null) o[k] = 0; });
     ['pickupCount', 'pickupLengthMm', 'pickupWidthMm', 'pickupCornerMm'].forEach(function (k) { if (o[k] === null) o[k] = SBL.DEFAULTS[k]; });
+    o.holeMirror = $('holeMirror').checked;
     o.pickupScrews = $('pickupScrews').checked;
     if (o.kerfMm === null) o.kerfMm = SBL.DEFAULTS.kerfMm;
     if (o.pressFitMm === null) o.pressFitMm = SBL.DEFAULTS.pressFitMm;
@@ -206,6 +207,7 @@
     $('count-row').hidden = ['ports', 'starburst', 'rosette', 'slash', 'graduated'].indexOf(sh) < 0;
     $('spacing-row').hidden = ['f-double', 'ports', 'slash', 'graduated'].indexOf(sh) < 0;
     $('grad-rows').hidden = $('shrink-row').hidden = sh !== 'graduated';
+    $('mirror-row').hidden = sh !== 'f-slim' && sh !== 'bolt';
     $('pickup-rows').hidden = o.pickup === 'none';
     $('pickup-custom').hidden = o.pickup !== 'custom';
     var sb;
@@ -291,6 +293,7 @@
   $('dl-top-pdf').addEventListener('click', function () { if (result && result.sb) download(SBL.pdf(result.sb, sbTitle()), result.names.topPdf, 'application/pdf'); });
   SB_NUM.forEach(function (k) { $(k).addEventListener('input', soundboard); });
   SB_SEL.forEach(function (k) { $(k).addEventListener('change', soundboard); });
+  $('holeMirror').addEventListener('change', soundboard);
   $('sbCalibration').addEventListener('change', soundboard);
   $('plateMarks').addEventListener('change', soundboard);
   $('pickupScrews').addEventListener('change', soundboard);
