@@ -1458,8 +1458,13 @@
         if (!t0) { delete padE[sv]; return null; }
         if (areaMm2(inter(t0.reg, Kt)) > 0.01) return null;
         if (areaMm2(diff(circle(t0.C[0], t0.C[1], tabR + 0.3, 32), I)) > 0.01) return null;
-        // its lowest level must sit on the rim wall (a tight curve can leave it hanging)
-        if (areaMm2(diff(tabShape(sv, nTaperAll).reg, ringGrown)) > 0.005) return null;
+        // every level must sit on the rim wall or reach no further than one
+        // step past the level below it (a tight curve can leave a thin pad
+        // hanging over the cavity, which the 45-degree underside cannot carry)
+        for (var kc = nTaperAll; kc >= 0; kc--) {
+          var under = kc < nTaperAll ? union(ringGrown.concat(offset(tabShape(sv, kc + 1).reg, STEP))) : ringGrown;
+          var ar_ = areaMm2(diff(tabShape(sv, kc).reg, under)); if (ar_ > 0.005) return null;
+        }
         return t0;
       }
       var ringGrown = offset(diff(O, I), STEP - 0.05);
