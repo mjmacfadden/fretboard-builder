@@ -381,7 +381,7 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
     assert.ok(!solid(r, xi - 0.3, y, sh.taperBottomZ - 0.1), `E: ${k} plain wall under the taper`);
     approx(sh.glueWidthMm, sh.widthMm - B.DEFAULTS.topFitMm, 1e-9, 'E: glue width = shelf less the top fit');
   });
-  console.log('Body E ok: shelf 3.425 mm below the rim (ply + 0.25), 7 mm wide (6.7 mm glue), 1.6 mm edge, 45-degree staircase taper');
+  console.log('Body E ok: shelf 5.45 mm below the rim (5.2 mm ply + 0.25), 7 mm wide (6.7 mm glue), 1.6 mm edge, 45-degree staircase taper');
 }
 
 // === Body F: support-free, floor down ======================================
@@ -1351,7 +1351,7 @@ function checkTabs(r, p, tag) {
       const t0 = Date.now(), sb = SB.build(m, Object.assign({ soundHole: 'perforated', kerfMm: 0 }, o)), u = sb.hole, hs = u.holes, tag = `W: ${k} ${JSON.stringify(o)}`;
       assert.ok(Date.now() - t0 < 4000, `${tag}: builds in ${Date.now() - t0} ms`);
       assert.ok(hs.length >= 30 && hs.length <= 2000 && u.count === hs.length && u.fitted, `${tag}: ${hs.length} holes`);
-      const sp = o.holeSpacingMm || 6.2, web = o.holeMinWebMm || 1.6, mar = o.holePatchMarginMm || 2, big = Math.min(o.holeSizeMm || 4.2, sp - web), small = o.holeMinMm || 1.2;
+      const dWeb = Math.max(1.6, m.topPanel.thicknessMm / 2), spDef = Math.max(6.2, 4.2 + dWeb), sp = o.holeSpacingMm || spDef, web = o.holeMinWebMm || dWeb, mar = o.holePatchMarginMm || 2, big = Math.min(o.holeSizeMm || 4.2, sp - web), small = o.holeMinMm || 1.2;
       hs.forEach(c => {
         assert.ok(c.r * 2 >= (o.holeMinHoleMm || 1) - 1e-9 && c.r * 2 <= big + 1e-9, `${tag}: diameter ${(2 * c.r).toFixed(2)} within the min / max`);
         assert.ok(c.r * 2 >= Math.min(small, big) - 1e-9, `${tag}: no hole below the smallest size`);
@@ -1369,8 +1369,8 @@ function checkTabs(r, p, tag) {
       const dp = c => Math.min(distTo(op, c.x, c.y) - shelfW - 3, distTo(bf, c.x, c.y) - 3);   // depth into the glue land
       if (!o.pickup && big2.length > 3 && sm2.length > 3) assert.ok(mean(big2.map(dp)) > mean(sm2.map(dp)) + 1, `${tag}: bigger holes towards the middle of the patch`);
       if (o.pickup) assert.ok(!sb.problems.some(p => /pickup-hole/.test(p.kind)), `${tag}: pickup clear of the holes (${sb.problems.map(p => p.kind).join()})`);
-      if (o.holeGrid === 'square') { const ys = [...new Set(hs.map(c => c.y.toFixed(2)))].map(Number).sort((a, b) => a - b); approx(Math.min.apply(null, ys.slice(1).map((v, i) => v - ys[i])), 6.2, 0.02, `${tag}: square rows 6.2 mm apart`); }
-      else if (!o.holeSpacingMm) { const ys = [...new Set(hs.map(c => c.y.toFixed(2)))].map(Number).sort((a, b) => a - b); approx(Math.min.apply(null, ys.slice(1).map((v, i) => v - ys[i])), 6.2 * Math.sqrt(3) / 2, 0.02, `${tag}: staggered rows 5.37 mm apart`); }
+      if (o.holeGrid === 'square') { const ys = [...new Set(hs.map(c => c.y.toFixed(2)))].map(Number).sort((a, b) => a - b); approx(Math.min.apply(null, ys.slice(1).map((v, i) => v - ys[i])), spDef, 0.02, `${tag}: square rows ${spDef.toFixed(1)} mm apart`); }
+      else if (!o.holeSpacingMm) { const ys = [...new Set(hs.map(c => c.y.toFixed(2)))].map(Number).sort((a, b) => a - b); approx(Math.min.apply(null, ys.slice(1).map((v, i) => v - ys[i])), spDef * Math.sqrt(3) / 2, 0.02, `${tag}: staggered rows ${(spDef * Math.sqrt(3) / 2).toFixed(2)} mm apart`); }
       nAll++; nHoles += hs.length;
     });
   });
@@ -1382,8 +1382,9 @@ function checkTabs(r, p, tag) {
   const f2 = mean(SB.build(ts, { soundHole: 'perforated', kerfMm: 0, holeFalloff: 2 }).hole.holes.map(c => c.r)), f05 = mean(SB.build(ts, { soundHole: 'perforated', kerfMm: 0, holeFalloff: 0.5 }).hole.holes.map(c => c.r));
   assert.ok(f05 > f2 + 0.1, `W: falloff 0.5 keeps holes big nearly to the edge, 2 shrinks them fast (${f2.toFixed(2)} vs ${f05.toFixed(2)} mm mean radius)`);
   const clamp = SB.build(ts, { soundHole: 'perforated', kerfMm: 0, holeSizeMm: 10, holeSpacingMm: 7 });
-  approx(Math.max.apply(null, clamp.hole.holes.map(c => 2 * c.r)), 5.4, 0.01, 'W: largest hole capped to spacing - min web (7 - 1.6)');
-  assert.ok(clamp.warnings.some(w => /cut down to 5\.40 mm/.test(w)), 'W: the cap is announced');
+  const capW = Math.max(1.6, ts.topPanel.thicknessMm / 2), capD = 7 - capW;
+  approx(Math.max.apply(null, clamp.hole.holes.map(c => 2 * c.r)), capD, 0.01, `W: largest hole capped to spacing - min web (7 - ${capW.toFixed(1)}, the web is half the ply)`);
+  assert.ok(clamp.warnings.some(w => w.indexOf('cut down to ' + capD.toFixed(2) + ' mm') >= 0), 'W: the cap is announced');
   const cu = SB.build(ts, { soundHole: 'perforated', kerfMm: 0, holeRegion: 'custom', holeXMm: -50, holeYPct: 80, holePatchWidthMm: 40, holePatchLengthMm: 30 }).hole.holes;
   assert.ok(cu.length > 10 && cu.every(c => ((c.x + 50) / 20) ** 2 + ((c.y - 0.8 * ts.L) / 15) ** 2 <= 1.0001), `W: custom patch: ${cu.length} holes inside the 40 x 30 mm ellipse at (-50, 80%)`);
   const none = SB.build(ts, { soundHole: 'perforated', holeRegion: 'custom', holeXMm: 0, holeYPct: 30, holePatchWidthMm: 10, holePatchLengthMm: 10 });
