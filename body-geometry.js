@@ -40,6 +40,7 @@
   var isNode = typeof module !== 'undefined' && module.exports;
   var ClipperLib = isNode ? require('./vendor/clipper.js') : global.ClipperLib;
   var earcut = isNode ? require('./vendor/earcut.min.js') : global.earcut;
+  var Jack = isNode ? require('./jack.js') : global.JackHolder;
 
   var IN = 25.4;
   var S = 1000;          // Clipper works in integers: 1 unit = 1 micron
@@ -114,6 +115,20 @@
     topScrewHead: 'pan',     // 'pan' (clearance hole + head circle marked) or 'flat' (countersunk)
     tabBossMm: 11.0,         // screw tab boss diameter: room to re-drill #4 -> #6 -> #8
     tabDepthMm: 12.0,        // full-size tab below the glue surface, before its 45-degree underside
+    jackHolder: false,       // Jack holder: a quarter-turn bayonet seat for a 1/4 in jack in the side wall + a separate printable cup (see jack.js)
+    jackSide: 'treble',      // 'treble' (the cutaway side on the T-Style) or 'bass'
+    jackYPct: 0,             // position along the body, % of the length from the tail; 0 = the widest point of that side
+    jackHeightMm: 19.5,      // hole centre above the back face
+    jackHoleMm: 9.7,         // cup: through hole (3/8 in bushing)
+    jackHexMm: 13.0,         // cup: nut pocket across flats (1/2 in nut)
+    jackHexDepthMm: 3.0,     // cup: nut pocket depth
+    jackFlangeMm: 26.0,      // cup: flange diameter
+    jackFlangeThickMm: 2.0,  // cup: flange thickness
+    jackBarrelMm: 21.5,      // cup: barrel diameter
+    jackBarrelLenMm: 8.5,    // cup: barrel length under the flange
+    jackFitMm: 0.2,          // radial clearance, barrel in the seat
+    jackDetentMm: 0.55,      // detent bump height in the seat (0 = none)
+    jackNutSeat: 'flat',     // 'flat' (13 mm bridge under the nut) or 'cone' (45 degree seat, longer cup, no bridge)
     bedMm: 327.66,           // 12.9"
     bedMarginMm: 5.0,        // the body must be this much shorter / narrower than the bed
     fitBed: true,            // scale the outline (only) down to fit the bed
@@ -902,6 +917,68 @@
     });
   }
 
+  // Put every vertex of `from` that lies (within `tol` microns) on an edge of `into`
+  // onto that edge (a vertex is added to the edge's path). Neighbouring slabs
+  // then share the same vertices wherever their straight edges overlap, so
+  // the mesher sees no T-junction a micron or two off. Returns the new `into`.
+  function stitchOnto(from, into, tol) {
+    var CELL = 4000, grid = new Map(), adds = into.map(function () { return {}; });
+    into.forEach(function (path, ip) {
+      var n = path.length;
+      for (var i = 0; i < n; i++) {
+        var p = path[i], q = path[(i + 1) % n];
+        var cx0 = Math.floor((Math.min(p.X, q.X) - tol) / CELL), cx1 = Math.floor((Math.max(p.X, q.X) + tol) / CELL);
+        var cy0 = Math.floor((Math.min(p.Y, q.Y) - tol) / CELL), cy1 = Math.floor((Math.max(p.Y, q.Y) + tol) / CELL);
+        for (var cx = cx0; cx <= cx1; cx++) for (var cy = cy0; cy <= cy1; cy++) {
+          var key = cx + ',' + cy, lst = grid.get(key);
+          if (!lst) { lst = []; grid.set(key, lst); }
+          lst.push([ip, i]);
+        }
+      }
+    });
+    var have = new Set();
+    into.forEach(function (path) { path.forEach(function (q) { have.add(q.X + ',' + q.Y); }); });
+    var done = new Set();
+    from.forEach(function (path) {
+      path.forEach(function (v) {
+        var vk = v.X + ',' + v.Y;
+        if (have.has(vk) || done.has(vk)) return;
+        var lst = grid.get(Math.floor(v.X / CELL) + ',' + Math.floor(v.Y / CELL));
+        if (!lst) return;
+        for (var m = 0; m < lst.length; m++) {
+          var ip = lst[m][0], i = lst[m][1], pa = into[ip], p = pa[i], q = pa[(i + 1) % pa.length];
+          var ex = q.X - p.X, ey = q.Y - p.Y, L2 = ex * ex + ey * ey;
+          if (!L2) continue;
+          var t = ((v.X - p.X) * ex + (v.Y - p.Y) * ey) / L2;
+          if (t <= 1e-6 || t >= 1 - 1e-6) continue;
+          var dx = p.X + ex * t - v.X, dy = p.Y + ey * t - v.Y;
+          if (dx * dx + dy * dy > tol * tol) continue;
+          (adds[ip][i] = adds[ip][i] || []).push([t, { X: v.X, Y: v.Y }]);
+          done.add(vk);
+          break;
+        }
+      });
+    });
+    return into.map(function (path, ip) {
+      var a = adds[ip], out = [];
+      path.forEach(function (q, i) {
+        out.push(q);
+        (a[i] || []).sort(function (m, n) { return m[0] - n[0]; }).forEach(function (c) { out.push(c[1]); });
+      });
+      return out;
+    });
+  }
+  function stitchSlabs(regs, tol) {
+    tol = tol || 3;
+    var out = regs.slice(), k;
+    for (k = 0; k + 1 < out.length; k++) {
+      var a = out[k], b = out[k + 1];
+      var b2 = stitchOnto(a, b, tol), a2 = stitchOnto(b, a, tol);
+      out[k] = a2; out[k + 1] = b2;
+    }
+    return out;
+  }
+
   // Insert the crossing points of every edge of `a` with every edge of
   // `b` (paths, integer microns) into both, rounded once, so later
   // booleans meet at shared vertices instead of inventing (and rounding)
@@ -983,6 +1060,78 @@
       else { rg.push(r); lv.push(st.levels[k + 1]); }
     });
     return { levels: lv, regions: rg };
+  }
+
+  // ------------------------------------------------------------------
+  // The Jack holder's cup: a separate part, printed flange face down (the
+  // bed), axis vertical. Slabs from the flange face (h = 0) up to the
+  // closed end. Plan axes: X = u (to the right seen from outside), Y = -v.
+  // ------------------------------------------------------------------
+  function jackPoly(pts) {      // [[x, y]...] -> Clipper path, positive orientation
+    var p = toPath(pts);
+    if (ClipperLib.Clipper.Area(p) < 0) p.reverse();
+    return p;
+  }
+  function jackDisc(r) { return [jackPoly(Jack.arcPts(r, 0, 2 * Math.PI).slice(0, -1))]; }
+  function buildJackCup(input) {
+    var d = Jack.design(input || {});
+    var Hc = d.cupHeightMm, tf = d.flangeThickMm;
+    var hBore = Hc - d.hexTopY, hHexEnd = Hc - d.plateMm, hLb0 = tf + d.lugRootMm;
+    var hexR = d.hexMm / Math.sqrt(3), hexPts = [];
+    for (var i = 0; i < 6; i++) hexPts.push([hexR * Math.cos(i * Math.PI / 3), hexR * Math.sin(i * Math.PI / 3)]);
+    var hex = [jackPoly(hexPts)];
+    // levels: a 0.4 mm grid plus every feature height
+    var feat = [0, tf, hLb0, hLb0 + d.lugHeightMm, hLb0 + d.lugThickMm, hBore, hHexEnd, Hc];
+    if (d.coneMm) feat.push(hHexEnd + d.coneMm - 0);
+    var all = feat.slice();
+    for (var g = 0.4; g < Hc - 0.04; g += 0.4) all.push(g);
+    all = all.filter(function (h) { return h >= -1e-9 && h <= Hc + 1e-9; }).sort(function (a, b) { return a - b; });
+    var lv = [];
+    all.forEach(function (h) {
+      var isF = feat.some(function (f) { return Math.abs(f - h) < 1e-9; });
+      if (lv.length && h - lv[lv.length - 1] < 0.04) { if (isF) lv[lv.length - 1] = h; return; }
+      lv.push(h);
+    });
+    var riAt = function (h) { return d.boreMm[1] / 2 - (d.boreMm[1] - d.boreMm[0]) / 2 * Math.min(1, h / d.boreLenMm); };
+    var levels = lv.map(function (h) { return Math.round(h * S); }), regions = [], k;
+    var lugSectors = function (extent) {
+      // parallel sides (straight lines at x = +-w, so the same line at every level), the outer face an arc
+      var w = d.lugWidthMm / 2, r = d.rBarrel + extent;
+      return d.entry.map(function (e) {
+        var sg = Math.sin(e) > 0 ? 1 : -1, pts = [[-w, sg * (d.rBarrel - 0.8)]], a0 = Math.asin(w / r), n = 8, i2;
+        for (i2 = 0; i2 <= n; i2++) { var aa = Math.PI / 2 + a0 - 2 * a0 * i2 / n; pts.push([r * Math.cos(aa), sg * r * Math.sin(aa)]); }
+        pts.push([w, sg * (d.rBarrel - 0.8)]);
+        return jackPoly(pts.map(function (q) { return [q[0], -q[1]]; }));
+      });
+    };
+    // the lugs' straight sides cross the barrel circle: put those points on the circle once, for every level
+    var barrelDisc = mutualSplit(jackDisc(d.rBarrel), lugSectors(d.lugHeightMm))[0];
+    var flangeDisc = jackDisc(d.rFlange);
+    for (k = 0; k + 1 < lv.length; k++) {
+      var h0 = lv[k], h1 = lv[k + 1], hm = (h0 + h1) / 2;
+      var outer = hm < tf ? flangeDisc : barrelDisc;
+      if (hm > hLb0 && hm < hLb0 + d.lugThickMm) outer = union(outer, lugSectors(Math.min(d.lugHeightMm, h1 - hLb0)));
+      var voidR;
+      if (hm < hBore) voidR = jackDisc(riAt(h1));
+      else if (hm < hHexEnd) voidR = union(hex, jackDisc(Math.max(0.1, riAt(hBore) - (h1 - hBore))));
+      else if (d.coneMm && hm < hHexEnd + d.coneMm) voidR = union(offset(hex, -(h1 - hHexEnd)), jackDisc(d.holeMm / 2));
+      else voidR = jackDisc(d.holeMm / 2);
+      regions.push(diff(outer, voidR));
+    }
+    regions = stitchSlabs(tidy(regions, [], [], 3), 3);
+    var tris = meshSlabs(levels, regions);
+    var num = Jack.numbers(d, 3);
+    return {
+      tris: tris, levels: levels, regions: regions, design: d,
+      meta: {
+        heightMm: Hc, flangeMm: d.flangeMm, flangeThickMm: tf, barrelMm: d.barrelMm, barrelLenMm: d.barrelLenMm, holeMm: d.holeMm,
+        hexMm: d.hexMm, hexDepthMm: d.hexDepthMm, nutSeat: d.nutSeat, coneMm: d.coneMm,
+        lugs: { count: d.nLug, widthMm: d.lugWidthMm, heightMm: d.lugHeightMm, outerDiaMm: 2 * d.rLug, rootFromFlangeMm: d.lugRootMm, thickMm: d.lugThickMm, anglesDeg: d.entry.map(function (e) { return e / Jack.DEG; }), undersideDeg: 45 },
+        bridges: d.nutSeat === 'flat' ? [{ what: 'nut seat', z: hHexEnd, spanMm: d.hexMm }] : [],
+        numbers: num,
+        volumeCm3: regions.reduce(function (a, r, i) { return a + areaMm2(r) * (lv[i + 1] - lv[i]); }, 0) / 1000
+      }
+    };
   }
 
   // ------------------------------------------------------------------
@@ -1807,7 +1956,7 @@
     BLOCK_WALL_MM: BLOCK_WALL_MM, TAB_FILLET_MM: TAB_FILLET_MM, TAB_OUTER_WALL_MM: TAB_OUTER_WALL_MM, STEP_MM: STEP, WALL_MIN_MM: WALL_MIN, FLOOR_MIN_MM: FLOOR_MIN_MM, OUTLINE_KEYS: OUTLINE_KEYS,
     styleParams: styleParams, matchStyle: matchStyle, withDefaults: withDefaults,
     shapeOf: shapeOf, halfWidth: halfWidth, outlinePoints: outlinePoints, tstyleProportions: tstyleProportions, flipZ: flipZ,
-    build: build, solidAt: solidAt, panelMesh: panelMesh, panelSVG: panelSVG, panelDXF: panelDXF,
+    build: build, buildJackCup: buildJackCup, solidAt: solidAt, panelMesh: panelMesh, panelSVG: panelSVG, panelDXF: panelDXF,
     _meshSlabs: meshSlabs, _toPath: toPath
   };
   if (isNode) module.exports = api;
