@@ -500,9 +500,9 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
     assert.strictEqual(nb.footprintPieces, 1, `L: ${k} block is one connected piece`);
     const tw = nb.wallAroundPocketMm, ew = tw;
     // T-Style: his outline is only the pocket width + the 3 mm shell wall at the neck end, so the side wall there is the rim itself
-    const sw = k === 't-style' ? m.wallMm : tw;
+    const sw = k === 't-style' ? m.wallMm : tw, yw = k === 't-style' ? y0 + 10 : yc + 5;   // (T-Style: his notch's cutaway side is closed only from the inner end to y = L - 45 mm)
     approx(tw, 8, 1e-9, `L: ${k} 8 mm round the pocket`);
-    assert.ok(solid(r, hw + sw - 0.2, yc + 5, zm) && solid(r, 0, y0 - ew + 0.2, zm), `L: ${k} ${sw} mm side walls and ${ew} mm end wall`);
+    assert.ok(solid(r, hw + sw - 0.2, yw, zm) && solid(r, 0, y0 - ew + 0.2, zm), `L: ${k} ${sw} mm side walls and ${ew} mm end wall`);
     approx(nb.y0, y0 - ew, 1e-6, `L: ${k} block ends 8 mm behind the pocket`);
     // solid all the way down under the pocket floor, except the screw holes
     [m.floorMm + 0.5, (m.floorMm + pk.floorZ) / 2, pk.floorZ - 0.3].forEach(z => [[hw / 2, yc + 8], [-hw / 2, yc - 8], [0, yc], [0, y0 - 3]].forEach(([x, y]) =>
@@ -547,7 +547,7 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
     assert.ok(X0 < -hw - tw - 20, `L: ${k} neck brace reaches out towards the bass rim`);
     // continuous arc: inside the shell the profile would be taller than at the walls
     assert.ok(nbr.heightCentreMm > Math.max.apply(null, nbr.heightAtShellMm) - 1e-9, `L: ${k} the pocket interrupts the tallest part of the arc`);
-    assert.ok(m.volume.neckBlockCm3 > 90, `L: ${k} solid neck block ${m.volume.neckBlockCm3.toFixed(0)} cm3`);
+    assert.ok(m.volume.neckBlockCm3 > 85, `L: ${k} solid neck block ${m.volume.neckBlockCm3.toFixed(0)} cm3`);
   });
   const t = build('t-style-false-plate').meta.neckBlock, lefty = build('t-lefty', P('t-style',{leftHanded:true})).meta.neckBlock;
   assert.deepStrictEqual(t.filledSides, ['right'], 'L: T-Style treble-side gap to the rim filled solid');
@@ -778,7 +778,7 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
     assert.ok(dev < 0.01, `${tag}: cut part matches the finished top (mean deviation ${dev.toFixed(4)} mm)`);
     const yN = m.pocket.y1 - (m.pocket.y1 - sb.notch.y0) / 2 > sb.bounds[3] - 2 ? sb.bounds[3] - 5 : (sb.notch.y0 + sb.bounds[3]) / 2;
     const want = IN * 1.5 + 2 * sb.neckFitMm;
-    approx(notchW(fromC(part), yN), want, 0.01, `${tag}: neck notch cuts to the 1.5in neck + neck fit`);
+    approx(notchW(fromC(grow(sb.layers.outer.map(toC), -k2)), yN), want, 0.01, `${tag}: neck notch cuts to the 1.5in neck + neck fit`);   // (outer cut only: a hole patch can sit on this line)
     approx(notchW(sb.layers.outer, yN), want - sb.kerfMm, 0.01, `${tag}: neck notch drawn kerf narrower`);
     const yW = m.L * 0.3, ow = xsAt(m.topPanel.opening, yW), pw = xsAt(fromC(part), yW);
     approx(pw[pw.length - 1] - pw[0], ow[ow.length - 1] - ow[0] + 2 * sb.pressFitMm, 0.02, `${tag}: outer cuts to the rim + press fit`);
@@ -984,13 +984,13 @@ function checkTabs(r, p, tag) {
   approx(pk.y1, m.L, 1e-6, 'T: pocket open end = the neck end, like his notch');
   approx((pk.y1 - pk.lengthMm) , m.L - 2.75 * IN, 1e-6, 'T: pocket 2.75in long (spec kept, not his 3.01in)');
   approx(pk.widthMm - 2 * 0.15 , 1.5 * IN, 1e-6, 'T: pocket 1.5in + fit wide');
-  // centre line: the outline's neck end edge is the pocket width + a shell wall each side, centred on the pocket (across = 0),
-  // i.e. his notch's own edges (+/- 19.1 mm) with the wall added
+  // centre line: the outline's neck end edge runs from the bass wall's outer face to the pocket's treble edge (his notch is open on the
+  // cutaway side; the pocket is centred on across = 0, his notch's own edges are +/- 19.1 mm)
   const sh = B.shapeOf(P('t-style')), op = B.outlinePoints(sh);
   const edge = op.filter(q => Math.abs(q[1] - m.L) < 0.02).map(q => q[0]);
   assert.ok(edge.length >= 2, 'T: outline has a straight neck end');
   approx(Math.min.apply(null, edge), -(pk.widthMm / 2 + m.wallMm), 1e-6, 'T: outline neck end edge, bass side = pocket half width + wall');
-  approx(Math.max.apply(null, edge), pk.widthMm / 2 + m.wallMm, 1e-6, 'T: ... and treble side: centred on the pocket centre line');
+  approx(Math.max.apply(null, edge), pk.widthMm / 2, 1e-6, 'T: ... and the treble (cutaway) side is the pocket edge itself: open, no wall, like his notch');
   approx(pk.widthMm / 2, nw / 2, 0.2, 'T: pocket half width matches his notch');
   assert.strictEqual(pk.corners, 'round', 'T: round corners by default');
   console.log(`Body T ok: his notch ${(nl / IN).toFixed(2)} x ${(nw / IN).toFixed(3)}in (${nl.toFixed(1)} x ${nw.toFixed(1)} mm, r ${nr.toFixed(2)} mm) vs the spec pocket 2.75 x 1.5in: same open end and centre line, spec kept (inner end ${(nl - 2.75 * IN).toFixed(1)} mm further out in his drawing)`);
@@ -1073,6 +1073,130 @@ function checkTabs(r, p, tag) {
   function perimOf(pp) { return pp.reduce((t, q, i) => { const w = pp[(i + 1) % pp.length]; return t + Math.hypot(w[0] - q[0], w[1] - q[1]); }, 0); }
   function toC(pp) { const q = pp.map(v => ({ X: Math.round(v[0] * S), Y: Math.round(v[1] * S) })); return ClipperLib.Clipper.Area(q) < 0 ? q.reverse() : q; }
   console.log(`Body U ok: Slim F-hole and Lightning bolt: imported outlines true to the drawing (area within 0.4%, box within 0.06 mm), default position on the T-Style = the drawing, kerf shrink, size / X / Y / rotation / mirror, ${n} body-style placements clear (>= shelf + 3 mm, >= 3 mm from block / notch / screws, pickups clear), left-handed mirror, impossible placement warned`);
+}
+
+// === Body V: the T-Style pocket is open on the cutaway side =================
+// Like a bolt-on electric's neck pocket: from his notch's outline (x = 836.65 in the file, 45.3 mm
+// from the neck end) the cutaway-side wall is gone; the floor, the solid block, the screw bosses stay.
+{
+  const SB = require('./soundboard.js');
+  const s = 12.9 * IN / (964.66 - 38.87);
+  const xs = (polys, y) => { const o = []; polys.forEach(pp => pp.forEach((a, i) => { const b = pp[(i + 1) % pp.length]; if ((a[1] - y) * (b[1] - y) < 0) o.push(a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1])); })); return o.sort((a, b) => a - b); };
+  [false, true].forEach(lefty => {
+    const sg = lefty ? -1 : 1, nm = lefty ? 'left-handed ' : '';
+    const r = build(lefty ? 't-lefty-open' : 't-open', P('t-style', { leftHanded: lefty })), m = r.meta, pk = m.pocket, op = pk.open, hw = pk.widthMm / 2, L = m.L, zm = (pk.floorZ + m.shelf.zTop) / 2;
+    assert.ok(op && op.side === (lefty ? 'bass' : 'treble'), `V: ${nm}pocket reports its open side`);
+    approx(op.fromYMm, L - (964.66 - 836.65) * s, 1e-6, `V: ${nm}opens where his outline leaves the notch wall (x = 836.65)`);
+    approx(op.lengthMm, 45.31, 0.01, `V: ${nm}open for the last 45.3 mm (1.78in) of the pocket's 69.85 mm`);
+    approx(op.closedLengthMm, pk.lengthMm - op.lengthMm, 1e-6, `V: ${nm}closed for the inner ${op.closedLengthMm.toFixed(1)} mm`);
+    // closed part: wall on the cutaway side; open part: nothing beyond the pocket edge
+    assert.ok(solid(r, sg * (hw + 1.5), pk.y0 + 10, zm), `V: ${nm}cutaway-side wall at the inner end`);
+    assert.ok(solid(r, sg * (hw + 1), op.fromYMm - 3, zm), `V: ${nm}wall still there just before the opening`);
+    [L - 1, L - 10, L - 25, op.fromYMm + 4].forEach(y => {
+      [0.3, 1.5, 6].forEach(d => assert.ok(!solid(r, sg * (hw + d), y, zm), `V: ${nm}open: no wall ${d} mm beyond the pocket edge at ${(L - y).toFixed(0)} mm from the neck end`));
+      assert.ok(!solid(r, 0, y, zm) && solid(r, 0, y, pk.floorZ - 0.5) && !solid(r, 0, y, pk.floorZ + 0.5), `V: ${nm}pocket floor at ${(L - y).toFixed(0)} mm: void above, solid below (0.9in deep)`);
+      assert.ok(solid(r, -sg * (hw + 1.5), y, zm), `V: ${nm}other side keeps its wall at ${(L - y).toFixed(0)} mm`);
+    });
+    // block, bosses and screw holes
+    assert.ok(solid(r, 0, pk.y0 - 4, zm) && solid(r, 0, pk.y0 - 4, pk.floorZ - 5), `V: ${nm}solid neck block behind the pocket`);
+    assert.strictEqual(m.neckBlock.filledSides.length, 1, `V: ${nm}block still fills the one side`);
+    m.neckScrews.holes.forEach(h => { assert.ok(!solid(r, h.x, h.y, 2), `V: ${nm}screw hole open`); assert.ok(solid(r, h.x + 4.5, h.y, 5) || solid(r, h.x - 4.5, h.y, 5), `V: ${nm}solid boss round it`); });
+    assert.strictEqual(edgeErrors(r.body), 0, `V: ${nm}watertight`);
+    // corner option: the two closed inner corners follow it, the open side has none
+    const sq = build(lefty ? 't-lefty-open-sq' : 't-open-sq', P('t-style', { leftHanded: lefty, pocketCorners: 'square' })), spk = sq.meta.pocket;
+    [-1, 1].forEach(c => {
+      assert.ok(solid(r, c * (hw - 0.05), pk.y0 + 0.05, zm), `V: ${nm}round corners: material in the ${c < 0 ? 'bass' : 'treble'} inner corner`);
+      assert.ok(!solid(sq, c * (spk.widthMm / 2 - 0.05), spk.y0 + 0.05, zm), `V: ${nm}square corners: ${c < 0 ? 'bass' : 'treble'} inner corner is square`);
+    });
+    // soundboard: the notch opens into the cutaway edge (no wall strip beside it); closed side as before
+    const sb = SB.build(m, {}), outer = sb.layers.outer, nh = sb.notch.drawnWidthMm / 2;
+    const ys = xs(outer, L - 10), yClosed = xs(outer, pk.y0 + 15), near = (a, v) => a.reduce((b, q, k) => Math.abs(q - v) < Math.abs(a[b] - v) ? k : b, 0);
+    // the closed side's notch edge is where it was; on the open side the next panel edge is out at the cutaway edge, not 3 mm of wall away
+    const ic = near(ys, -sg * nh); approx(ys[ic], -sg * nh, 0.02, `V: ${nm}soundboard notch edge on the closed side`);
+    const farEdge = lefty ? ys[ic - 1] : ys[ic + 1];
+    assert.ok(lefty ? farEdge < -hw - 40 : farEdge > hw + 40, `V: ${nm}soundboard notch opens into the cutaway edge (next edge ${farEdge.toFixed(1)} mm out)`);
+    const jc = near(yClosed, -nh); approx(yClosed[jc], -nh, 0.02, `V: ${nm}closed part, bass notch edge`); approx(yClosed[jc + 1], nh, 0.02, `V: ${nm}closed part, treble notch edge (both walls)`);
+    assert.ok(sb.problems.length === 0, `V: ${nm}soundboard problems none`);
+  });
+  // other styles keep their closed pockets
+  B.STYLE_KEYS.filter(k => k !== 't-style').forEach(k => assert.strictEqual(B.build(B.styleParams(k)).meta.pocket.open, null, `V: ${k} pocket stays closed`));
+  console.log('Body V ok: T-Style pocket open on the cutaway side from 45.3 mm of 69.85 mm (closed 24.5 mm at the inner end), floor 0.9in deep, solid block, bosses and holes intact, the corner option on the closed corners, soundboard notch opens into the cutaway edge, left-handed mirrors it, other styles closed');
+}
+
+// === Body W: Perforated gradient ===========================================
+{
+  const SB = require('./soundboard.js');
+  assert.ok(SB.HOLE_STYLES.some(h => h[0] === 'perforated' && h[1] === 'Perforated gradient'), 'W: style listed');
+  const ptSeg = (px, py, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1; const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / l2)); return Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy); };
+  const distTo = (polys, x, y) => Math.min.apply(null, polys.map(pp => Math.min.apply(null, pp.map((a, i) => ptSeg(x, y, a, pp[(i + 1) % pp.length])))));
+  const minWeb = hs => { let w = Infinity; for (let i = 0; i < hs.length; i++) for (let j = i + 1; j < hs.length; j++) { if (Math.abs(hs[i].y - hs[j].y) > 12) continue; w = Math.min(w, Math.hypot(hs[i].x - hs[j].x, hs[i].y - hs[j].y) - hs[i].r - hs[j].r); } return w; };
+  const mean = a => a.reduce((t, v) => t + v, 0) / a.length;
+  let nAll = 0, nHoles = 0;
+  B.STYLE_KEYS.forEach(k => {
+    const m = B.build(B.styleParams(k)).meta, shelfW = m.shelf.widthMm, op = m.topPanel.opening, bf = m.topPanel.blockFootprint, heads = m.screwTop ? m.screwTop.screws : [];
+    [{}, { holeGrid: 'square' }, { holeRegion: 'bass' }, { holeRegion: 'treble', holeSpacingMm: 8, holeSizeMm: 5 }, { holeFalloff: 2, holeMinMm: 2 }, { holePatchMarginMm: 5, holeMinWebMm: 2.5 }, { pickup: 'humbucker', pickupYPct: 66 }].forEach(o => {
+      const t0 = Date.now(), sb = SB.build(m, Object.assign({ soundHole: 'perforated', kerfMm: 0 }, o)), u = sb.hole, hs = u.holes, tag = `W: ${k} ${JSON.stringify(o)}`;
+      assert.ok(Date.now() - t0 < 4000, `${tag}: builds in ${Date.now() - t0} ms`);
+      assert.ok(hs.length >= 30 && hs.length <= 2000 && u.count === hs.length && u.fitted, `${tag}: ${hs.length} holes`);
+      const sp = o.holeSpacingMm || 6.2, web = o.holeMinWebMm || 1.6, mar = o.holePatchMarginMm || 2, big = Math.min(o.holeSizeMm || 4.2, sp - web), small = o.holeMinMm || 1.2;
+      hs.forEach(c => {
+        assert.ok(c.r * 2 >= (o.holeMinHoleMm || 1) - 1e-9 && c.r * 2 <= big + 1e-9, `${tag}: diameter ${(2 * c.r).toFixed(2)} within the min / max`);
+        assert.ok(c.r * 2 >= Math.min(small, big) - 1e-9, `${tag}: no hole below the smallest size`);
+        assert.ok(distTo(op, c.x, c.y) - c.r >= shelfW + 3 + mar - 0.08, `${tag}: keeps the margin from the shelf / press-fit edge (${(distTo(op, c.x, c.y) - c.r).toFixed(2)})`);
+        assert.ok(distTo(bf, c.x, c.y) - c.r >= 3 + mar - 0.08, `${tag}: keeps clear of the neck block / notch (${(distTo(bf, c.x, c.y) - c.r).toFixed(2)})`);
+        heads.forEach(h => assert.ok(Math.hypot(h.x - c.x, h.y - c.y) - c.r - m.screwTop.headMm / 2 >= 3 + mar - 0.08, `${tag}: clear of screw heads`));
+        if (o.holeRegion === 'bass') assert.ok(c.x < 0, `${tag}: bass side only`);
+        if (o.holeRegion === 'treble') assert.ok(c.x > 0, `${tag}: treble side only`);
+      });
+      assert.ok(minWeb(hs) >= web - 0.01, `${tag}: at least ${web} mm of wood between holes (${minWeb(hs).toFixed(2)})`);
+      assert.ok(Math.abs(Math.max.apply(null, hs.map(c => 2 * c.r)) - big) < 0.35 * (o.holeFalloff === 2 ? 1 : 1) + 1e-9 || o.holeFalloff, `${tag}: the biggest hole is about the maximum`);
+      if (!o.holeRegion && !o.pickup) { assert.ok(hs.some(c => c.x < 0) && hs.some(c => c.x > 0), `${tag}: both upper bouts`); }
+      // the gradient: big holes sit deeper in the patch than small ones
+      const big2 = hs.filter(c => c.r * 2 > small + 0.7 * (big - small)), sm2 = hs.filter(c => c.r * 2 < small + 0.3 * (big - small));
+      const dp = c => Math.min(distTo(op, c.x, c.y) - shelfW - 3, distTo(bf, c.x, c.y) - 3);   // depth into the glue land
+      if (!o.pickup && big2.length > 3 && sm2.length > 3) assert.ok(mean(big2.map(dp)) > mean(sm2.map(dp)) + 1, `${tag}: bigger holes towards the middle of the patch`);
+      if (o.pickup) assert.ok(!sb.problems.some(p => /pickup-hole/.test(p.kind)), `${tag}: pickup clear of the holes (${sb.problems.map(p => p.kind).join()})`);
+      if (o.holeGrid === 'square') { const ys = [...new Set(hs.map(c => c.y.toFixed(2)))].map(Number).sort((a, b) => a - b); approx(Math.min.apply(null, ys.slice(1).map((v, i) => v - ys[i])), 6.2, 0.02, `${tag}: square rows 6.2 mm apart`); }
+      else if (!o.holeSpacingMm) { const ys = [...new Set(hs.map(c => c.y.toFixed(2)))].map(Number).sort((a, b) => a - b); approx(Math.min.apply(null, ys.slice(1).map((v, i) => v - ys[i])), 6.2 * Math.sqrt(3) / 2, 0.02, `${tag}: staggered rows 5.37 mm apart`); }
+      nAll++; nHoles += hs.length;
+    });
+  });
+  // parameters
+  const ts = B.build(B.styleParams('t-style')).meta, pr = B.build(B.styleParams('parlor')).meta;
+  const base = SB.build(ts, { soundHole: 'perforated', kerfMm: 0 }).hole.holes;
+  const mn3 = SB.build(ts, { soundHole: 'perforated', kerfMm: 0, holeMinHoleMm: 3 }).hole.holes;
+  assert.ok(mn3.length < base.length && mn3.every(c => 2 * c.r >= 3 - 1e-9), 'W: holes under the laser-safe minimum are dropped');
+  const f2 = mean(SB.build(ts, { soundHole: 'perforated', kerfMm: 0, holeFalloff: 2 }).hole.holes.map(c => c.r)), f05 = mean(SB.build(ts, { soundHole: 'perforated', kerfMm: 0, holeFalloff: 0.5 }).hole.holes.map(c => c.r));
+  assert.ok(f05 > f2 + 0.1, `W: falloff 0.5 keeps holes big nearly to the edge, 2 shrinks them fast (${f2.toFixed(2)} vs ${f05.toFixed(2)} mm mean radius)`);
+  const clamp = SB.build(ts, { soundHole: 'perforated', kerfMm: 0, holeSizeMm: 10, holeSpacingMm: 7 });
+  approx(Math.max.apply(null, clamp.hole.holes.map(c => 2 * c.r)), 5.4, 0.01, 'W: largest hole capped to spacing - min web (7 - 1.6)');
+  assert.ok(clamp.warnings.some(w => /cut down to 5\.40 mm/.test(w)), 'W: the cap is announced');
+  const cu = SB.build(ts, { soundHole: 'perforated', kerfMm: 0, holeRegion: 'custom', holeXMm: -50, holeYPct: 80, holePatchWidthMm: 40, holePatchLengthMm: 30 }).hole.holes;
+  assert.ok(cu.length > 10 && cu.every(c => ((c.x + 50) / 20) ** 2 + ((c.y - 0.8 * ts.L) / 15) ** 2 <= 1.0001), `W: custom patch: ${cu.length} holes inside the 40 x 30 mm ellipse at (-50, 80%)`);
+  const none = SB.build(ts, { soundHole: 'perforated', holeRegion: 'custom', holeXMm: 0, holeYPct: 30, holePatchWidthMm: 10, holePatchLengthMm: 10 });
+  assert.ok(none.hole.count === 0 && none.warnings.some(w => /no room for any holes/.test(w)), 'W: nowhere to go -> no holes and a warning');
+  assert.strictEqual(SB.build(ts, { soundHole: 'perforated', holeGrid: 'bogus', holeRegion: 'x' }).hole.grid, 'hex', 'W: bad grid falls back to hex');
+  // kerf: inner cuts shrink by kerf / 2
+  const kf = SB.build(pr, { soundHole: 'perforated', kerfMm: 0.2 }), k0 = kf.hole.holes;
+  const cuts = kf.layers.inner.filter(pp => pp.length >= 10 && pp.length <= 24).map(pp => { const cx = mean(pp.map(q => q[0])), cy = mean(pp.map(q => q[1])); return { x: cx, y: cy, r: Math.hypot(pp[0][0] - cx, pp[0][1] - cy) }; });
+  assert.strictEqual(cuts.length, k0.length, 'W: one cut per hole');
+  k0.slice(0, 60).forEach(c => { const q = cuts.find(w => Math.hypot(w.x - c.x, w.y - c.y) < 0.02); assert.ok(q && Math.abs(q.r - (c.r - 0.1)) < 0.01, `W: hole r ${c.r.toFixed(2)} cut at ${q ? q.r.toFixed(3) : '?'} (kerf/2 smaller)`); });
+  // exports: true circles, compact
+  [['t-style', ts], ['parlor', pr]].forEach(([k, mm]) => {
+    const sb = SB.build(mm, { soundHole: 'perforated' }), n = sb.hole.count, k2 = sb.kerfMm / 2;
+    const svg = SB.svg(sb, 'x'), dxf = SB.dxf(sb, 'x'), pdf = SB.pdf(sb, 'x');
+    const rs = (svg.match(/<circle [^>]*r="([\d.]+)"/g) || []).map(t => parseFloat(t.match(/ r="([\d.]+)"/)[1])).sort((a, b) => a - b);
+    assert.strictEqual(rs.length, n, `W: ${k} SVG: one <circle> per hole (${n})`);
+    const want = sb.hole.holes.map(c => c.r - k2).sort((a, b) => a - b);
+    rs.forEach((r, i) => approx(r, want[i], 0.0015, `W: ${k} SVG circle radius exact (kerf/2 smaller)`));
+    assert.strictEqual((dxf.match(/\nCIRCLE\n/g) || []).length, n, `W: ${k} DXF: one CIRCLE per hole`);
+    assert.ok(!/<circle[^>]*r="NaN"/.test(svg) && !/NaN/.test(dxf + pdf), `W: ${k} no NaN in exports`);
+    assert.ok(svg.length < 80000 && dxf.length < 160000 && pdf.length < 120000, `W: ${k} compact exports (svg ${svg.length}, dxf ${dxf.length}, pdf ${pdf.length} bytes for ${n} holes)`);
+    assert.ok((pdf.match(/ c\n/g) || []).length >= 4 * n, `W: ${k} PDF: curves`);
+    // the outline and notch are still polylines (not circles)
+    assert.ok(rs[rs.length - 1] < 2.2 && /<path d="M/.test(svg), `W: ${k} only the holes become circles (largest r ${rs[rs.length - 1]} mm); the outline stays a path`);
+  });
+  console.log(`Body W ok: Perforated gradient on ${B.STYLE_KEYS.length} bodies x ${nAll / B.STYLE_KEYS.length} settings (${nHoles} holes): margins from the shelf / block / notch / screws, >= 1.6 mm web, min / max sizes, region / grid / falloff / spacing / custom patch, kerf shrink, circles in SVG / DXF / PDF`);
 }
 
 // === Body K: random shapes stay watertight ==================================

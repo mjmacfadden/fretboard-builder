@@ -79,6 +79,7 @@
     pocketDepthIn: 0.9,      // pocket floor below the top surface of the top panel
     pocketFitMm: 0.15,       // added to each side of the pocket width
     pocketCornerMm: 6.35,    // 1/4" radius on the pocket's two inner corners
+    pocketOpen: true,        // T-Style: the pocket is open on the cutaway side for the neck-end 45 mm (like a bolt-on electric); false = walled on both sides
     pocketCorners: 'round',  // 'round' = pocketCornerMm radius (1/4"), 'square' = 90-degree corners
     neckBlockRibs: false,    // one brace across the body at the neck block, ladder-brace profile, the pocket shell cutting through it (off: the walls stand alone)
     neckScrewMode: 'plate',  // 'plate' (back plate on the back face) or 'wells' (washers / ferrules)
@@ -261,8 +262,10 @@
   // (216 units) by 1.505 in wide (108 units), so the spec pocket stops 6.6 mm
   // short of the notch's inner end.
   // ------------------------------------------------------------------
-  var TSTYLE_PATH = 'M814.57,506.07c-13.33,15.22-34.93,69.28,38.53,115.61,42.39,26.73,97.73,24.06,97.73,72.12,0,37.82-48.46,60.81-106.19,60.81-114.58-7.26-153.26-57.69-213.83-60.07-45.27-1.78-114.72,28.21-174.6,60.73-110.3,50.85-190.81,55.59-253.99,43.02-20.92-4.16-49.38-20.42-75.46-40.38-61.61-47.13-81.46-168.17-87.85-241.27-.02-.15-.03-.3-.04-.45v-177.63c.05-.63.11-1.27.16-1.92,5.2-60.3,18.96-150.47,55.37-205.37,57.51-79.17,160.36-122.54,361.81-29.68,59.88,32.52,129.33,62.51,174.6,60.73,60.57-2.38,99.25-52.82,213.83-60.07,139.08-2.37,114.68,120.45,75.54,178.14-45.65,67.29,44.49,77.21,44.49,91.04v108h-17.26l-5.22.1s-31.97-.1-64.14-.1-53.78,15.56-63.48,26.64Z';
-  var TSTYLE_POCKET = { x0: 748.67, x1: 964.67, y0: 371.43, y1: 479.43 };
+  var TSTYLE_PATH = 'M853.1,621.68c-73.46-46.33-51.86-100.39-38.53-115.61,3.9-4.46,9.57-9.64,17.1-14.25,5.91-4.83,4.98-12.39,4.98-12.39h-69.99c-9.94,0-18-8.06-18-18v-72c0-9.94,8.06-18,18-18h198c0-13.83-90.14-23.75-44.49-91.04,39.14-57.69,63.54-180.51-75.54-178.14-114.58,7.25-153.26,57.69-213.83,60.07-45.27,1.78-114.72-28.21-174.6-60.73C254.76,8.73,151.91,52.1,94.4,131.27c-36.41,54.9-50.17,145.07-55.37,205.37-.05.65-.11,1.29-.16,1.92v177.63c.01.15.02.3.04.45,6.39,73.1,26.24,194.14,87.85,241.27,26.08,19.96,54.54,36.22,75.46,40.38,63.18,12.57,143.69,7.83,253.99-43.02,59.88-32.52,129.33-62.51,174.6-60.73,60.57,2.38,99.25,52.81,213.83,60.07,57.73,0,106.19-22.99,106.19-60.81,0-48.06-55.34-45.39-97.73-72.12Z';
+  var TSTYLE_POCKET = { x0: 748.66, x1: 964.66, y0: 371.43, y1: 479.43 };
+  // where the cutaway side of the notch ends: the outline's curve leaves the notch edge at x = 836.65
+  var TSTYLE_OPEN_X = 836.65;
 
   // SVG path (M/L/H/V/C/S/Z, absolute or relative) -> points, curves
   // flattened to n segments each
@@ -330,29 +333,78 @@
     // builder axes: y = along the body from the tail, x = across, +x = treble
     // (the drawing's +y, below the pocket, is the cutaway side)
     var raw = r.pts.map(function (q) { return [mir * (q[1] - yc) * sx, (q[0] - r.x0) * sy]; });
-    // The drawing's neck end is a tongue exactly as wide as the pocket
-    // marker (1.5"), i.e. no wall beside the pocket at all. A printed rim
-    // needs one, so the outline is the drawing unchanged plus a rectangle
-    // round the pocket, wall thick on each side and at the inner end (it
-    // only adds material where the drawing is narrower than that: the
-    // tongue and the first millimetres of the two curves that run into it;
-    // the horn and cutaway curves are otherwise exactly his). The pocket,
-    // wall and shelf are true size: they are not scaled with the outline.
+    // The drawing's outline has the neck pocket cut into it as a notch: its
+    // bass-side edge runs the notch's whole length, but on the cutaway
+    // (treble) side the edge only runs from the notch's inner end to
+    // x = 836.65, where the outline curves away into the cutaway, so that side
+    // of the pocket is open for the neck-end half, like a bolt-on electric.
+    // The builder needs the pocket area to be body (the block and floor are
+    // under it; the pocket is cut out of it afterwards), so the notch is
+    // filled with a rectangle exactly the width of the pocket (spec pocket
+    // 2.75 in long, the notch is 3.01 in: filled out to his inner end too).
+    // Beyond the cutaway's end the rectangle's edge is the outline's edge
+    // (nothing beside the pocket: open side). A printed wall needs 3 mm on the
+    // bass side where his curve runs out to nothing at the neck end, so that
+    // side gets a wall strip. The pocket, wall and shelf are true size.
     var pocketHalf = (p.pocketWidthIn !== undefined ? p.pocketWidthIn : DEFAULTS.pocketWidthIn) * IN / 2 +
       (p.pocketFitMm !== undefined ? p.pocketFitMm : DEFAULTS.pocketFitMm);
     var pl = (p.pocketLengthIn !== undefined ? p.pocketLengthIn : DEFAULTS.pocketLengthIn) * IN;
     var wallT = p.wallMm !== undefined ? p.wallMm : DEFAULTS.wallMm;
     var side = pocketHalf + wallT;
-    var wallRect = [[-side, L - pl - wallT], [side, L - pl - wallT], [side, L], [-side, L]];
-    var poly = tstyleUnion([raw, wallRect]);
+    var notchIn = L - (P.x1 - P.x0) * sy;                         // his notch's inner end
+    var fillRect = [[-pocketHalf, Math.min(notchIn, L - pl) - 0.01], [pocketHalf, Math.min(notchIn, L - pl) - 0.01], [pocketHalf, L], [-pocketHalf, L]];
+    // bass side (the side opposite the cutaway) wall strip, from the pocket's inner end to the neck end
+    var bs = -mir, notchHalf = (P.y1 - P.y0) / 2 * sx, bassOut = Math.max(side, notchHalf + 0.05);   // (a pocket narrower than his notch must not leave a slit beside it)
+    var wallRect = [[bs * pocketHalf, L - pl - wallT], [bs * bassOut, L - pl - wallT], [bs * bassOut, L], [bs * pocketHalf, L]];
+    var parts = [raw, fillRect, wallRect];
+    // cutaway side, closed part: the notch's own straight wall (x = notchHalf, from his inner end to the opening); a narrower pocket would leave a
+    // slit between it and the pocket, so that is filled; a wider pocket simply cuts into the wall
+    var openOn = !(p.pocketOpen === false || p.pocketOpen === 'false' || p.pocketOpen === 0);
+    var openY = L - (P.x1 - TSTYLE_OPEN_X) * sy;   // (his opening point; moved to where the wall is last 1 mm thick, below)
+    if (notchHalf > pocketHalf) parts.push([[mir * (pocketHalf - 0.01), Math.min(notchIn, L - pl) - 0.01], [mir * (notchHalf + 0.05), Math.min(notchIn, L - pl) - 0.01], [mir * (notchHalf + 0.05), openY], [mir * (pocketHalf - 0.01), openY]]);
+    // a short pocket would leave only a few mm of closed wall (pocket 2.0 in: 5.5 mm), which is too short to be a wall: keep at least 12 mm
+    var minClosed = 12, closedEnd = L - pl + minClosed;
+    if (openOn && closedEnd > openY) parts.push([[mir * (pocketHalf - 0.01), Math.min(notchIn, L - pl) - 0.01], [mir * Math.max(side, notchHalf + 0.05), Math.min(notchIn, L - pl) - 0.01],
+      [mir * Math.max(side, notchHalf + 0.05), closedEnd], [mir * (pocketHalf - 0.01), closedEnd]]);
+    if (!openOn) parts.push([[mir * (pocketHalf - 0.01), L - pl - wallT], [mir * Math.max(side, notchHalf + 0.05), L - pl - wallT], [mir * Math.max(side, notchHalf + 0.05), L], [mir * (pocketHalf - 0.01), L]]);   // closed: a wall each side
+    var poly = tstyleUnion(parts);
+    // the cutaway curve meets the pocket's edge at a shallow angle, which leaves the closed wall as a needle-thin wedge at its end
+    // (it cannot be printed and can break the slicing); the wall ends, square, where it has thinned to 1 mm
+    var wallEnd = openY, minT = 1.0, ySc, tPrev = null;
+    for (ySc = Math.min(notchIn, L - pl) + 2; openOn && ySc < L; ySc += 0.05) {
+      var xsc = [];
+      for (var iw = 0; iw < poly.length; iw++) {
+        var wa = poly[iw], wb = poly[(iw + 1) % poly.length];
+        if ((wa[1] - ySc) * (wb[1] - ySc) < 0) xsc.push(mir * (wa[0] + (ySc - wa[1]) / (wb[1] - wa[1]) * (wb[0] - wa[0])));
+      }
+      xsc = xsc.filter(function (u) { return u > pocketHalf - 0.3; }).sort(function (u, v) { return u - v; });
+      var tNow = xsc.length ? xsc[0] - pocketHalf : null;
+      if (tNow !== null && tPrev !== null && tPrev >= minT && tNow < minT) { wallEnd = ySc; break; }
+      if (tNow !== null) tPrev = tNow;
+    }
+    if (openOn && wallEnd < L) poly = tstyleDiff(poly, [[mir * (pocketHalf - 0.001), wallEnd], [mir * (pocketHalf + minT + 0.6), wallEnd], [mir * (pocketHalf + minT + 0.6), L + 1], [mir * (pocketHalf - 0.001), L + 1]]);
+    openY = wallEnd;
+    if (!openOn) openY = undefined;
     // c1: where the lower bout is widest (the sides run straight there)
     var c1 = 0, wBest = 0;
     for (var yy = 0.1 * L; yy < 0.6 * L; yy += 0.5) {
       var ww = polyHalfWidth(poly, yy, 'left') + polyHalfWidth(poly, yy, 'right');
       if (ww > wBest) { wBest = ww; c1 = yy; }
     }
-    return { kind: 'tstyle', L: L, W: W, poly: poly, c1: c1, side: side, raw: raw, scale: [sx, sy],
+    return { kind: 'tstyle', L: L, W: W, poly: poly, c1: c1, side: side, raw: raw, scale: [sx, sy], openFromY: openOn ? openY : undefined,
       cutawaySide: p.leftHanded ? 'left' : 'right' };
+  }
+  function tstyleDiff(poly, rect) {
+    var c = new ClipperLib.Clipper(), sol = new ClipperLib.Paths();
+    function toP(pp) { var ar = pp.map(function (q) { return { X: Math.round(q[0] * 1000), Y: Math.round(q[1] * 1000) }; }); if (ClipperLib.Clipper.Area(ar) < 0) ar.reverse(); return ar; }
+    c.AddPath(toP(poly), ClipperLib.PolyType.ptSubject, true);
+    c.AddPath(toP(rect), ClipperLib.PolyType.ptClip, true);
+    c.Execute(ClipperLib.ClipType.ctDifference, sol, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+    var best = sol[0];
+    sol.forEach(function (q) { if (Math.abs(ClipperLib.Clipper.Area(q)) > Math.abs(ClipperLib.Clipper.Area(best))) best = q; });
+    ClipperLib.Clipper.CleanPolygon(best, 20);
+    if (ClipperLib.Clipper.Area(best) < 0) best.reverse();
+    return best.map(function (q) { return [q.X / 1000, q.Y / 1000]; });
   }
   function tstyleUnion(paths) {
     var c = new ClipperLib.Clipper(), sol = new ClipperLib.Paths();
@@ -994,10 +1046,20 @@
     // Rarely the neck block's outer wall crosses the rim at a grazing angle
     // (an odd pocket size on a curvy outline): make the block wall a few
     // microns thicker (0.011-0.037 mm; the slicer can't tell) and rebuild.
-    var jit = [0.011, 0.023, 0.037, 0.053, 0.071];
+    var jit = [0.011, 0.023, 0.037, 0.053, 0.071, 0.13, 0.21, 0.33, 0.47];   // (the last few: still well under a nozzle width)
     for (i = 0; i < jit.length; i++) {
       r2 = buildOnce(input, 0, jit[i]);
       if (!meshBadEdges(r2.body)) { r2.meta.neckBlock.jitterMm = jit[i]; return r2; }
+    }
+    // Last resort for an odd pocket size on the T-Style (the wall's end lands on the pocket's corner arc and slices to a seam): close the
+    // pocket's cutaway side instead of handing back a mesh with open edges
+    if (r.meta.pocket.open) {
+      r2 = buildOnce(Object.assign({}, input, { pocketOpen: false }), 0, 0);
+      if (!meshBadEdges(r2.body)) {
+        r2.warnings.push('The pocket could not be opened on the cutaway side at this length (' + (+(input.pocketLengthIn || DEFAULTS.pocketLengthIn)).toFixed(2) + ' in) without leaving a seam in the mesh, so it is walled on both sides here; change the pocket length by 0.2 in to get the open side back.');
+        r2.meta.pocket.openFailed = true;
+        return r2;
+      }
     }
     return r;
   }
@@ -1011,6 +1073,7 @@
     p.neckBlockRibs = bool(p.neckBlockRibs);
     p.ladderBraces = !(p.ladderBraces === false || p.ladderBraces === 'false' || p.ladderBraces === 0);
     p.screwTop = bool(p.screwTop);
+    p.pocketOpen = !(p.pocketOpen === false || p.pocketOpen === 'false' || p.pocketOpen === 0);
     if (!TOP_SCREWS[p.topScrewSize]) p.topScrewSize = '#4';
     if (p.topScrewHead !== 'flat') p.topScrewHead = 'pan';
     var warnings = [];
@@ -1172,7 +1235,10 @@
       // (measured across the pocket at a quarter and half its length; a
       // rounded neck end closing in at the very end doesn't count)
       var Imm = pathsToMm(I), gap = Infinity;
-      [yP0 + pl * 0.25, yc].forEach(function (yy) {
+      // T-style pocket open on the cutaway side: that side's wall is only there from the inner end to the opening, so it is always filled
+      // solid out to the rim (the block's own wall would otherwise graze the rim's inside face where the wall thins out)
+      var openSide = sh.openFromY !== undefined && sg === (p.leftHanded ? -1 : 1), yOpen = openSide ? Math.min(sh.openFromY, L) : L;
+      (openSide ? [(yP0 + yOpen) / 2] : [yP0 + pl * 0.25, yc]).forEach(function (yy) {
         Imm.forEach(function (pp) {
           for (var i = 0; i < pp.length; i++) {
             var a = pp[i], b = pp[(i + 1) % pp.length];
@@ -1182,8 +1248,8 @@
           }
         });
       });
-      if (gap < 4) {
-        var fill = pieceAt(inter(rect(Math.min(sg * ph, sg * xF), yS0, Math.max(sg * ph, sg * xF), L + 10), O), sg * (ph + tw / 2), (yS0 + yP0) / 2 + pl / 2);
+      if (gap < 4 || openSide) {
+        var fill = pieceAt(inter(rect(Math.min(sg * ph, sg * xF), yS0, Math.max(sg * ph, sg * xF), L + 10), O), sg * (ph + tw / 2), openSide ? (yP0 + yOpen) / 2 : (yS0 + yP0) / 2 + pl / 2);
         blockFoot = union(blockFoot, fill);
         filled.push(sg > 0 ? 'right' : 'left');
         return;
@@ -1628,7 +1694,9 @@
         // for the soundboard: the opening it presses into (the rim's inside
         // face), the glue land on the shelf, and the neck block's top
         opening: pathsToMm(union(I)), blockFootprint: pathsToMm(union(blockFoot)) },
-      pocket: { lengthMm: pl, widthMm: 2 * ph, nominalWidthMm: 2 * (ph - p.pocketFitMm), fitMm: p.pocketFitMm, depthMm: pocketDepth, floorZ: zF, y0: yP0, y1: L, cornerRadiusMm: pr, corners: pr > 0 ? 'round' : 'square', outline: pathsToMm(pocket) },
+      pocket: { lengthMm: pl, widthMm: 2 * ph, nominalWidthMm: 2 * (ph - p.pocketFitMm), fitMm: p.pocketFitMm, depthMm: pocketDepth, floorZ: zF, y0: yP0, y1: L, cornerRadiusMm: pr, corners: pr > 0 ? 'round' : 'square', outline: pathsToMm(pocket),
+        // T-style: the pocket is open on the cutaway side from this point along to the neck end (like a bolt-on electric's), closed before it
+        open: sh.openFromY !== undefined ? { side: p.leftHanded ? 'bass' : 'treble', fromYMm: sh.openFromY, lengthMm: L - sh.openFromY, closedLengthMm: sh.openFromY - yP0 } : null },
       neckBlock: { x0: -xs, x1: xs, y0: yS0, y1: L, heightMm: zShelf, footprintMm: [2 * xs, L - yS0], plasticUnderPocketMm: zF,
         solid: true, wallAroundPocketMm: tw,
         ribs: !!neckInfo, neckBrace: neckInfo, filledSides: filled,

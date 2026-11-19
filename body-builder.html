@@ -61,7 +61,7 @@
         <option value="round">Round — 11.5″ circle</option>
         <option value="cigar-box">Cigar-box style — 12″ × 7″</option>
         <option value="license-plate">License plate — 12″ × 6″, ¼″ corners, 2.5″ deep (full size)</option>
-        <option value="t-style">T-Style — single cutaway slab traced from a drawing, 12.9″ × 10.52″ × 1.85″ (scaled to fit the bed)</option>
+        <option value="t-style">T-Style — single cutaway traced from a drawing, 12.9″ × 10.52″ × 1.85″ (kept true size; pocket open on the cutaway side)</option>
         <option value="custom">Custom — your own shape</option>
       </select>
     </label>
@@ -161,6 +161,7 @@
         <option value="graduated">Graduated holes</option>
         <option value="f-slim">Slim F-hole</option>
         <option value="bolt">Lightning bolt</option>
+        <option value="perforated">Perforated gradient</option>
       </select>
     </label>
     <label id="fvariant-row" hidden>
@@ -185,6 +186,28 @@
       <label id="mirror-row" hidden><span class="row"><input type="checkbox" id="holeMirror"> Mirror <span class="hint">(slim F-hole / lightning bolt: flip left-right; Size = the shape's length, blank = true size for the 12.9″ drawing scaled with the body; Angle turns it; Across / Along move its centre; blank = where it sits on the drawing)</span></span></label>
       <label id="shrink-row" hidden>Shrink ratio <span class="hint">(each hole this fraction of the one before, towards the bridge; blank = 0.69, e.g. 1.3″ → 0.9″ → 0.6″)</span>
         <span class="row"><input type="number" id="holeShrink" value="" min="0.3" max="1" step="0.01" placeholder="0.69"></span></label>
+      <div id="perf-rows" hidden>
+        <label>Grid <span class="hint">(hex = staggered rows, tighter; square = rows and columns; Spacing = the grid pitch, blank = 6.2 mm; Size = the largest hole, blank = 4.2 mm)</span>
+          <select id="holeGrid"><option value="hex" selected>Hex (staggered)</option><option value="square">Square</option></select></label>
+        <label>Region <span class="hint">(the upper bouts: the part of the soundboard above the waist; the patch is the glue land inset by the margin, clear of the neck notch, the screws, the pickups and the other sound holes)</span>
+          <select id="holeRegion"><option value="both" selected>Both upper bouts</option><option value="bass">Bass upper bout</option><option value="treble">Treble upper bout</option><option value="custom">Custom patch</option></select></label>
+        <div id="perf-custom" hidden>
+          <label>Patch width <span class="hint">(custom: across; Across / Along above set its centre; blank = 70 mm)</span>
+            <span class="row"><input type="number" id="holePatchWidthMm" value="" min="10" max="300" step="1" placeholder="70"><span class="unit">mm</span></span></label>
+          <label>Patch length <span class="hint">(custom: along; blank = 90 mm)</span>
+            <span class="row"><input type="number" id="holePatchLengthMm" value="" min="10" max="400" step="1" placeholder="90"><span class="unit">mm</span></span></label>
+        </div>
+        <label>Smallest hole <span class="hint">(the edge of each patch; blank = 1.2 mm)</span>
+          <span class="row"><input type="number" id="holeMinMm" value="" min="0.5" max="20" step="0.1" placeholder="1.2"><span class="unit">mm</span></span></label>
+        <label>Falloff <span class="hint">(1 = linear from the middle of the patch to its edge; above 1 = a sharp peak, holes shrink quickly; below 1 = holes stay big nearly to the edge; blank = 1)</span>
+          <span class="row"><input type="number" id="holeFalloff" value="" min="0.2" max="5" step="0.1" placeholder="1"></span></label>
+        <label>Drop holes below <span class="hint">(laser-safe minimum diameter, smaller holes are left out; blank = 1.0 mm for ⅛″ ply)</span>
+          <span class="row"><input type="number" id="holeMinHoleMm" value="" min="0.3" max="10" step="0.1" placeholder="1.0"><span class="unit">mm</span></span></label>
+        <label>Least wood between holes <span class="hint">(blank = 1.6 mm; caps the largest hole to spacing − this)</span>
+          <span class="row"><input type="number" id="holeMinWebMm" value="" min="0.5" max="10" step="0.1" placeholder="1.6"><span class="unit">mm</span></span></label>
+        <label>Patch margin <span class="hint">(inside the glue land; blank = 2 mm)</span>
+          <span class="row"><input type="number" id="holePatchMarginMm" value="" min="0.5" max="30" step="0.5" placeholder="2"><span class="unit">mm</span></span></label>
+      </div>
       <label id="spacing-row">Spacing <span class="hint">(between the two f-holes / slashes, or the ports; for graduated holes the gap between the edges; blank = auto)</span>
         <span class="row"><input type="number" id="holeSpacingMm" value="" min="5" max="250" step="1" placeholder="auto"><span class="unit">mm</span></span></label>
       <label>Angle <span class="hint">(tilt; blank = auto)</span>
@@ -290,6 +313,7 @@
         <span class="row"><input type="number" id="pocketFitMm" value="0.15" min="0" max="1" step="0.05"><span class="unit">mm</span></span></label>
       <label>Pocket corners <span class="hint">(the two inner corners of the pocket, the neck block round it and the soundboard notch)</span>
         <span class="row"><select id="pocketCorners"><option value="round" selected>¼″ radius (default)</option><option value="square">Square, 90°</option></select></span></label>
+      <label id="pocketopen-row" hidden><span class="row"><input type="checkbox" id="pocketOpen" checked> Open pocket on the cutaway side <span class="hint">(T-Style only: like a bolt-on electric, the pocket has no wall on the cutaway side for the last 45 mm / 1.8 in, as in the notch drawing; off = walled on both sides)</span></span></label>
       <p class="tip">Square corners: the neck block keeps square outside corners too (it prints with no supports either way). A laser cannot cut a perfectly sharp inside corner: the soundboard notch comes out with about half a kerf (0.1 mm) of radius there, so a neck with truly square corners may need a light file or a touch of Neck fit.</p>
       <h3>Ladder braces</h3>
       <label>How many <span class="hint">(spread evenly from the tail to the neck block)</span>

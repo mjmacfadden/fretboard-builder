@@ -217,6 +217,18 @@ the fretboard builder.
   *Neck pocket corners* setting, on every body style), floor **0.9″
   below the top surface of the top**, open
   through the neck end. It is **never scaled**, whatever the outline.
+  **T-Style: open on the cutaway (treble) side**, like a bolt-on electric's
+  pocket: the 2.75″ pocket is walled on three sides for its inner
+  **24.5 mm (0.97″)**, and from there to the neck end (**45.3 mm, 1.78″**)
+  the cutaway side is open, exactly where the T-Style outline leaves the
+  pocket wall (x = 836.65 in the notch drawing). The pocket floor, the
+  solid neck block behind it, the four neck screw bosses and the back-plate
+  holes are unchanged; the corner option applies to the two closed inner
+  corners; the neck brace, screw tabs and the soundboard notch follow the
+  open side (the soundboard notch opens into the cutaway edge, the bass
+  side keeps its wall). The other styles keep their closed pockets.
+  (His drawn notch is 3.01″ × 1.505″; the 2.75″ spec is kept, so the inner
+  end is 6.6 mm closer to the neck end than his drawing's.)
   The corner choice runs through everything built round the pocket: the
   solid neck block (round pocket: pocket radius + 8 mm; square pocket: a
   square-cornered block 8 mm out, both print support-free), the neck brace
@@ -254,8 +266,8 @@ the fretboard builder.
   copy of `t-style-body-outline.svg` at **12.9″ (327.66 mm) long**, aspect
   ratio kept, 10.52″ wide, with the neck pocket (2.75″ × 1.5″, true size)
   at the position of the marker rectangle in the drawing; the only addition
-  to his outline is a 3 mm wall beside the pocket where his tongue is the
-  same width as the pocket. It is **not** scaled to fit the bed by default.
+  to his outline is a 3 mm wall beside the pocket on the bass side (the
+  cutaway side stays open, as in his notch drawing). It is **not** scaled to fit the bed by default.
   Depth and all sizes stay adjustable; left-handed mirrors the cutaway.
 - **Bed fit**: the whole body must fit the bed (12.9″ by default) less a
   **5 mm margin**. The 12.9″ T-Style needs 332.7 mm against a 327.66 mm
@@ -272,8 +284,38 @@ the fretboard builder.
   notch, the top screw holes (screw-on top), the sound hole and pickups.
   - **Sound holes**: none, round, single f-hole (classic, violin or
     ornamental), two f-holes, slash (cat's-eye), starburst cluster, small
-    ports, filigree rosette, crescent, wave slot, graduated holes. Size, position, count,
+    ports, filigree rosette, crescent, wave slot, graduated holes, **Slim F-hole**,
+    **Lightning bolt** and **Perforated gradient**. Size, position, count,
     spacing and angle are adjustable (blank = automatic for the body).
+  - **Slim F-hole / Lightning bolt**: the two outlines from the T-Style
+    drawing, imported path for path (area within 0.4 %, edges within 0.06 mm
+    of the drawing). By default they sit as drawn (T-Style 12.9″ drawing,
+    scaled with other bodies, a left-handed T-Style mirrors them). *Size* =
+    the shape's length, *Across* / *Along* its centre, *Angle* turns it,
+    *Mirror* flips it. Kerf-compensated like every hole; margins as for all
+    holes (shelf + 3 mm off the rim, 3 mm off the neck block / notch /
+    screws); with the position blank they slide into place, with a typed
+    position that collides the soundboard tab warns.
+  - **Perforated gradient**: halftone patches of round holes, largest in
+    the middle of a patch and shrinking to its edge, on the upper bouts
+    (above the waist). Defaults for ⅛″ ply: **staggered (hex) grid every
+    6.2 mm, holes 4.2 mm at most down to 1.2 mm, none under 1.0 mm
+    (laser-safe minimum), at least 1.6 mm of wood between holes, the patch
+    2 mm inside the glue land, linear falloff**, both upper bouts. Settings:
+    *Grid* (hex / square), *Spacing* (pitch), *Size* (largest hole; capped
+    at spacing − min web, with a note), *Smallest hole*, *Falloff* (1 =
+    linear; > 1 shrinks fast from the middle, < 1 keeps holes big towards
+    the edge), *Drop holes below*, *Least wood between holes*, *Patch
+    margin* and *Region*: bass upper bout, treble upper bout, both, or a
+    custom elliptical patch (*Across* / *Along* = its centre, *Patch width*
+    / *Patch length*). The patch is the glue land (the opening less the shelf
+    and 3 mm) less the neck block / notch, the screw heads and any pickup
+    cut-outs, inset by the margin, so holes never touch those; other sound
+    holes are just not selected with it. The holes are kerf-compensated
+    (kerf/2 smaller). Exports keep a patch light: each hole is a true circle
+    (SVG `<circle>`, DXF `CIRCLE`, four Bézier arcs in the PDF) in exact
+    millimetres, a few hundred holes cost about 20-50 kB. A warning says when no
+    holes fit or the largest hole had to be cut down. Works on every body style.
   - **Graduated holes**: a column of round holes parallel to the strings
     on the upper bout, off to one side, shrinking towards the bridge (from a
     three-hole ukulele-style top). Defaults: **3 holes, 1.3″ (33 mm) largest,
@@ -342,7 +384,7 @@ a modifier over the solid neck block for 4+ walls and 30–40% gyroid. With scre
 each well is a short bridge — the only one. Glue the top to the shelf and
 the neck block, weighted flat.
 
-`node body-test.js` (also run by `node test.js`) checks every style with
+`node body-test.js` (also run by `node test.js`; Body V = the open T-Style pocket, Body W = Perforated gradient) checks every style with
 the access panel on and off and both screw modes, the ribs / braces /
 screw-on-top combinations (all of them for every style with
 `BODY_FULL=1`), the brace profile and keep-outs, the screw tabs and sizes: one watertight body on

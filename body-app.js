@@ -22,19 +22,20 @@
     'coverScrews', 'coverScrewHoleMm', 'coverScrewClearMm', 'bedMarginMm', 'braceCount', 'braceWidthMm', 'braceHeightMm',
     'braceEndHeightMm', 'topScrewCount', 'tabBossMm', 'tabDepthMm'];
   var SELECT_FIELDS = ['pocketCorners', 'neckScrewMode', 'topScrewSize', 'topScrewHead', 'bracePositions'];
-  var CHECK_FIELDS = ['accessPanel', 'fitBed', 'leftHanded', 'neckBlockRibs', 'ladderBraces', 'screwTop'];
+  var CHECK_FIELDS = ['accessPanel', 'fitBed', 'leftHanded', 'neckBlockRibs', 'ladderBraces', 'screwTop', 'pocketOpen'];
 
   var styleEl = $('style');
   var shape = 'bouts';      // the current outline family (kept when you go Custom)
   var result = null, preview = null, viewMode = 'body', timer = null, tab = 'body';
   var SB_NUM = ['holeSizeMm', 'holeXMm', 'holeYPct', 'holeCount', 'holeSpacingMm', 'holeAngleDeg', 'holeShrink', 'kerfMm', 'pressFitMm', 'neckFitMm',
+    'holeMinMm', 'holeFalloff', 'holeMinHoleMm', 'holeMinWebMm', 'holePatchMarginMm', 'holePatchWidthMm', 'holePatchLengthMm',
     'pickupCount', 'pickupYPct', 'pickupXMm', 'pickupSpacingMm', 'pickupAngleDeg', 'pickupLengthMm', 'pickupWidthMm', 'pickupCornerMm'];
-  var SB_SEL = ['soundHole', 'fVariant', 'pickup', 'holeSide'];
+  var SB_SEL = ['soundHole', 'fVariant', 'pickup', 'holeSide', 'holeGrid', 'holeRegion'];
 
   function readSB() {
     var o = {};
     SB_NUM.forEach(function (k) { var v = parseFloat($(k).value); o[k] = isFinite(v) ? v : null; });
-    ['holeSizeMm', 'holeYPct', 'holeCount', 'holeSpacingMm', 'holeShrink', 'pickupYPct', 'pickupXMm', 'pickupSpacingMm', 'pickupAngleDeg'].forEach(function (k) { if (o[k] === null) o[k] = 0; });
+    ['holeSizeMm', 'holeYPct', 'holeCount', 'holeSpacingMm', 'holeShrink', 'holeMinMm', 'holeFalloff', 'holeMinHoleMm', 'holeMinWebMm', 'holePatchMarginMm', 'holePatchWidthMm', 'holePatchLengthMm', 'pickupYPct', 'pickupXMm', 'pickupSpacingMm', 'pickupAngleDeg'].forEach(function (k) { if (o[k] === null) o[k] = 0; });
     ['pickupCount', 'pickupLengthMm', 'pickupWidthMm', 'pickupCornerMm'].forEach(function (k) { if (o[k] === null) o[k] = SBL.DEFAULTS[k]; });
     o.holeMirror = $('holeMirror').checked;
     o.pickupScrews = $('pickupScrews').checked;
@@ -65,7 +66,7 @@
     $('bout-pos-rows').hidden = shape !== 'bouts';
     $('box-rows').hidden = shape !== 'box' && shape !== 'tstyle';
     $('corner-row').hidden = shape !== 'box';
-    $('lefty-row').hidden = shape !== 'tstyle';
+    $('lefty-row').hidden = $('pocketopen-row').hidden = shape !== 'tstyle';
     $('plate-row').hidden = shape !== 'box';
   }
 
@@ -205,7 +206,9 @@
     $('fvariant-row').hidden = sh !== 'f-single' && sh !== 'f-double';
     $('hole-rows').hidden = sh === 'none';
     $('count-row').hidden = ['ports', 'starburst', 'rosette', 'slash', 'graduated'].indexOf(sh) < 0;
-    $('spacing-row').hidden = ['f-double', 'ports', 'slash', 'graduated'].indexOf(sh) < 0;
+    $('spacing-row').hidden = ['f-double', 'ports', 'slash', 'graduated', 'perforated'].indexOf(sh) < 0;
+    $('perf-rows').hidden = sh !== 'perforated';
+    $('perf-custom').hidden = sh !== 'perforated' || o.holeRegion !== 'custom';
     $('grad-rows').hidden = $('shrink-row').hidden = sh !== 'graduated';
     $('mirror-row').hidden = sh !== 'f-slim' && sh !== 'bolt';
     $('pickup-rows').hidden = o.pickup === 'none';
@@ -223,7 +226,8 @@
       (sb.neckFitMm ? (sb.neckFitMm > 0 ? '+ ' : '− ') + Math.abs(sb.neckFitMm).toFixed(2) + ' mm per side' : 'exactly') + '; drawn ' + sb.notch.drawnWidthMm.toFixed(2) + ' mm (the burn opens it by the kerf). Cut path ' +
       sb.cutSizeMm[1].toFixed(2) + ' × ' + sb.cutSizeMm[0].toFixed(2) + ' mm.';
     var h = sb.hole;
-    $('sb-hole-out').textContent = h.style === 'none' ? 'none' : (h.style + (h.variant ? ' (' + h.variant + ')' : '') + ', ' + (h.sizesMm ? h.sizesMm.map(function (d) { return d.toFixed(1); }).join(' / ') + ' mm on the ' + h.side + ' side' : h.sizeMm.toFixed(0) + ' mm') + ', centre ' + h.x.toFixed(0) + ' mm across, ' +
+    if (h.style === 'perforated') $('sb-hole-out').textContent = 'perforated gradient: ' + h.count + ' round holes (' + h.minMm.toFixed(1) + '–' + h.maxMm.toFixed(1) + ' mm, none under ' + h.minHoleMm.toFixed(1) + ' mm), ' + h.grid + ' grid every ' + h.spacingMm.toFixed(1) + ' mm, ≥ ' + h.minWebMm.toFixed(1) + ' mm of wood between holes, ' + h.region + ' region' + (h.patches.length ? ', ' + h.patches.map(function (q) { return q.holes; }).join(' + ') + ' holes per patch' : '') + '; open area ' + (sb.holeAreaMm2 / 100).toFixed(1) + ' cm²';
+    else $('sb-hole-out').textContent = h.style === 'none' ? 'none' : (h.style + (h.variant ? ' (' + h.variant + ')' : '') + ', ' + (h.sizesMm ? h.sizesMm.map(function (d) { return d.toFixed(1); }).join(' / ') + ' mm on the ' + h.side + ' side' : h.sizeMm.toFixed(0) + ' mm') + ', centre ' + h.x.toFixed(0) + ' mm across, ' +
       h.yPct.toFixed(0) + '% along' + (h.count ? ', ' + h.count + ' parts' : '') + (h.spacingMm ? ', ' + (h.style === 'graduated' ? 'gap ' : 'spacing ') + h.spacingMm.toFixed(0) + ' mm' : '') + (h.angleDeg ? ', ' + h.angleDeg.toFixed(0) + '°' : '') + '; open area ' + (sb.holeAreaMm2 / 100).toFixed(1) + ' cm²');
     $('sb-check-out').textContent = sb.checks.length ? sb.checks.map(function (c) { return c.what + ' ' + c.mm.toFixed(1) + ' mm (min ' + c.need.toFixed(0) + ')'; }).join('; ') +
       '. Thin-wood threshold ' + sb.minBridgeMm + ' mm; holes stay ' + sb.glueMarginMm + ' mm off the glue shelf and the neck block.' : '—';

@@ -52,6 +52,15 @@
     holeSpacingMm: 0,        // between the two f-holes, or between ports; 0 = automatic
     holeAngleDeg: null,      // tilt; null = automatic
     holeShrink: 0,           // graduated holes: each hole this fraction of the one before (0.3-1); 0 = automatic (0.69)
+    holeGrid: 'hex',         // perforated gradient: hex (staggered rows) | square
+    holeMinMm: 0,            // perforated gradient: smallest hole (0 = 1.2 mm)
+    holeFalloff: 0,          // perforated gradient: how fast holes shrink to the edge (1 = linear; > 1 = shrink fast from the middle, < 1 = stay big towards the edge; 0 = 1)
+    holeMinHoleMm: 0,        // perforated gradient: holes smaller than this are dropped (laser-safe minimum; 0 = 1.0 mm)
+    holeMinWebMm: 0,         // perforated gradient: least wood between two holes (0 = 1.6 mm)
+    holePatchMarginMm: 0,    // perforated gradient: patch edge inset beyond the glue land (0 = 2 mm)
+    holeRegion: 'both',      // perforated gradient: bass | treble | both (the upper bouts) | custom
+    holePatchWidthMm: 0,     // perforated gradient, custom region: across (0 = 70 mm)
+    holePatchLengthMm: 0,    // perforated gradient, custom region: along (0 = 90 mm)
     holeMirror: false,       // slim F-hole / lightning bolt: flip the shape left-right
     holeSide: 'bass',        // graduated holes: which side of the centreline the column sits on (bass | treble)
     kerfMm: 0.18,            // laser kerf (cut width), CO2 on 1/8" ply: about 0.15-0.2
@@ -84,12 +93,17 @@
     ['wave', 'Wave slot'],
     ['graduated', 'Graduated holes'],
     ['f-slim', 'Slim F-hole'],
-    ['bolt', 'Lightning bolt']
+    ['bolt', 'Lightning bolt'],
+    ['perforated', 'Perforated gradient']
   ];
   // Graduated holes: the defaults come from a three-hole ukulele-style top: a
   // column of round holes parallel to the strings on the upper bout, about
   // 1.3", 0.9", 0.6" across, getting smaller towards the bridge, evenly
   // and closely spaced.
+  // Perforated gradient defaults, for 1/8" (3.2 mm) ply: a staggered grid every 6.2 mm, holes 4.2 mm in the
+  // middle of each patch down to 1.2 mm at its edge, never below 1.0 mm (a kerf-safe hole in 3 mm ply), at
+  // least 1.6 mm of wood between holes (half the ply), the patch 2 mm inside the glue land.
+  var PERF = { spacingMm: 6.2, maxMm: 4.2, minMm: 1.2, minHoleMm: 1.0, minWebMm: 1.6, marginMm: 2, falloff: 1, patchW: 70, patchL: 90, maxHoles: 4000 };
   var GRAD = { count: 3, sizeMm: 1.3 * IN, shrink: 0.69, gapOfSize: 0.56, fromNeckEndMm: 2.2 * IN, xOfWidth: 0.25, minShrinkFit: 0.7 };
 
   // Slim F-hole and Lightning bolt: outlines imported from the drawing of the
@@ -421,6 +435,70 @@
       if (!ifit) { ipaths = iPlace(ik, ix0, iy0); icx = ix0; icy = iy0; }
       out = ipaths; size = sh.alongMm * ik; cx = icx; cy = icy; ang = iAng;
       used.fitted = ifit; used.mirror = iMir; used.scale = ik; used.widthMm = sh.acrossMm * ik;
+    } else if (st === 'perforated') {
+      // halftone patches: a grid of round holes, biggest in the middle of each patch,
+      // shrinking to the patch edge; the patch is the glue land (rim edge + shelf + 3 mm)
+      // less the neck block / notch and screw heads / pickups, inset by a margin
+      var gsp = o.holeSpacingMm > 0 ? Math.max(2.5, Math.min(30, o.holeSpacingMm)) : PERF.spacingMm;
+      var gweb = o.holeMinWebMm > 0 ? o.holeMinWebMm : PERF.minWebMm, gmaxReq = o.holeSizeMm > 0 ? o.holeSizeMm : PERF.maxMm;
+      var gmax = Math.min(gmaxReq, gsp - gweb), gmin = Math.min(o.holeMinMm > 0 ? o.holeMinMm : PERF.minMm, gmax);
+      var gdrop = o.holeMinHoleMm > 0 ? o.holeMinHoleMm : PERF.minHoleMm, gfall = o.holeFalloff > 0 ? o.holeFalloff : PERF.falloff;
+      var gmar = o.holePatchMarginMm > 0 ? o.holePatchMarginMm : PERF.marginMm, square = o.holeGrid === 'square';
+      var wMin = Infinity, yWaist = 0.5 * L;
+      // the waist = the narrowest point between 30% and 75% of the length; with no waist (a round or
+      // straight-sided body) the upper half starts at 50%
+      for (var yw = 0.3 * L; yw <= 0.75 * L; yw += 2) { var ww = W(yw); if (ww > 0 && ww < wMin - 0.5) { wMin = ww; yWaist = yw; } }
+      var yLo = (yWaist <= 0.3 * L + 4 || yWaist >= 0.75 * L - 4) ? 0.5 * L : yWaist, pieces = [];
+      function rectR(x0, y0, x1, y1) { return [P([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])]; }
+      var rg = o.holeRegion;
+      if (rg === 'custom') {
+        var pw2 = (o.holePatchWidthMm > 0 ? o.holePatchWidthMm : PERF.patchW) / 2, pl2 = (o.holePatchLengthMm > 0 ? o.holePatchLengthMm : PERF.patchL) / 2;
+        var pcy = Y !== null ? Y : 0.78 * L, pcx = num(o.holeXMm, -0.3 * W(pcy)), el = [];
+        for (var ie = 0; ie < 64; ie++) { var ae = 2 * Math.PI * ie / 64; el.push([pcx + pw2 * Math.cos(ae), pcy + pl2 * Math.sin(ae)]); }
+        pieces.push([P(el)]);
+      } else {
+        if (rg !== 'treble') pieces.push(rectR(-500, yLo, 0, L + 20));
+        if (rg !== 'bass') pieces.push(rectR(0, yLo, 500, L + 20));
+      }
+      var perfHoles = [], perfPatches = [], capped = false;
+      pieces.forEach(function (rgn) {
+        var reg = inter(ctx.land, rgn);
+        if (ctx.keepOut && ctx.keepOut.length) reg = diff(reg, ctx.keepOut);
+        if (ctx.pickKeep && ctx.pickKeep.length) reg = diff(reg, ctx.pickKeep);
+        reg = grow(reg, -gmar);
+        var rmm = M(reg).filter(function (pp) { return pp.length >= 3; });
+        if (!rmm.length) return;
+        var bb2 = bounds(rmm), segs = [];
+        rmm.forEach(function (pp) { for (var si = 0; si < pp.length; si++) segs.push([pp[si], pp[(si + 1) % pp.length]]); });
+        function inside(x, y) { var c = 0; segs.forEach(function (sg) { var a = sg[0], b = sg[1]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c++; }); return c % 2 === 1; }
+        function dEdge(x, y) { var best = Infinity; segs.forEach(function (sg) { var d2 = segDist(x, y, sg[0][0], sg[0][1], sg[1][0], sg[1][1]); if (d2 < best) best = d2; }); return best; }
+        var rowH = square ? gsp : gsp * Math.sqrt(3) / 2, pts = [], j0 = Math.floor(bb2[1] / rowH) - 1, j1 = Math.ceil(bb2[3] / rowH) + 1;
+        for (var jr = j0; jr <= j1; jr++) {
+          var yy = jr * rowH, off = square ? 0 : ((jr % 2 + 2) % 2) * gsp / 2;
+          if (yy < bb2[1] || yy > bb2[3]) continue;
+          for (var ic = Math.floor((bb2[0] - off) / gsp) - 1; ic <= Math.ceil((bb2[2] - off) / gsp) + 1; ic++) {
+            var xx = ic * gsp + off + (square ? gsp / 2 : 0);
+            if (xx < bb2[0] || xx > bb2[2] || !inside(xx, yy)) continue;
+            pts.push([xx, yy, dEdge(xx, yy)]);
+          }
+        }
+        // one patch can be several pieces of land; fade each from its own deepest point
+        var Rmax = 0; pts.forEach(function (q) { if (q[2] > Rmax) Rmax = q[2]; });
+        var cnt = 0;
+        pts.forEach(function (q) {
+          var t = Rmax > 0 ? Math.min(1, q[2] / Rmax) : 1, dia = gmin + (gmax - gmin) * Math.pow(t, gfall);
+          if (dia < gdrop - 1e-9 || q[2] < dia / 2) return;
+          if (perfHoles.length >= PERF.maxHoles) { capped = true; return; }
+          perfHoles.push({ x: q[0], y: q[1], r: dia / 2 }); cnt++;
+        });
+        perfPatches.push({ holes: cnt, depthMm: Rmax, areaMm2: area(reg) });
+      });
+      out = perfHoles.map(function (c) { return circ(c.x, c.y, c.r, c.r < 1.5 ? 16 : 24); });
+      size = gmax; cx = perfHoles.length ? perfHoles.reduce(function (a, c) { return a + c.x; }, 0) / perfHoles.length : 0;
+      cy = perfHoles.length ? perfHoles.reduce(function (a, c) { return a + c.y; }, 0) / perfHoles.length : 0; ang = 0;
+      used.count = perfHoles.length; used.spacingMm = gsp; used.grid = square ? 'square' : 'hex'; used.maxMm = gmax; used.minMm = gmin; used.minHoleMm = gdrop; used.minWebMm = gweb;
+      used.maxClamped = gmax < gmaxReq - 1e-9; used.capped = capped; used.patches = perfPatches; used.region = rg; used.falloff = gfall; used.marginMm = gmar;
+      used.holes = perfHoles; used.fitted = perfHoles.length > 0;
     } else if (st === 'wave') {
       size = o.holeSizeMm > 0 ? o.holeSizeMm : Math.max(50, Math.min(130, 0.34 * L));
       cy = Y !== null ? Y : 0.5 * L;
@@ -467,7 +545,7 @@
   function withDefaults(o) {
     var out = {};
     Object.keys(DEFAULTS).forEach(function (k) { out[k] = (o && o[k] !== undefined && o[k] !== '') ? o[k] : DEFAULTS[k]; });
-    ['holeSizeMm', 'holeYPct', 'holeCount', 'holeSpacingMm', 'holeShrink', 'kerfMm', 'pressFitMm', 'neckFitMm', 'pickupCount', 'pickupYPct', 'pickupXMm', 'pickupSpacingMm',
+    ['holeSizeMm', 'holeYPct', 'holeCount', 'holeSpacingMm', 'holeShrink', 'holeMinMm', 'holeFalloff', 'holeMinHoleMm', 'holeMinWebMm', 'holePatchMarginMm', 'holePatchWidthMm', 'holePatchLengthMm', 'kerfMm', 'pressFitMm', 'neckFitMm', 'pickupCount', 'pickupYPct', 'pickupXMm', 'pickupSpacingMm',
       'pickupAngleDeg', 'pickupLengthMm', 'pickupWidthMm', 'pickupCornerMm'].forEach(function (k) { out[k] = Number(out[k]) || 0; });
     out.pickupScrews = out.pickupScrews === true || out.pickupScrews === 'true';
     if (!PICKUPS[out.pickup]) out.pickup = 'none';
@@ -477,6 +555,8 @@
     if (!HOLE_STYLES.some(function (h) { return h[0] === out.soundHole; })) out.soundHole = 'none';
     out.holeMirror = out.holeMirror === true || out.holeMirror === 'true';
     out.holeSide = out.holeSide === 'treble' ? 'treble' : 'bass';
+    out.holeGrid = out.holeGrid === 'square' ? 'square' : 'hex';
+    out.holeRegion = ['bass', 'treble', 'custom'].indexOf(out.holeRegion) >= 0 ? out.holeRegion : 'both';
     if (!F_VARIANTS.some(function (h) { return h[0] === out.fVariant; })) out.fVariant = 'classic';
     out.kerfMm = Math.max(0, Math.min(1, out.kerfMm));
     out.pressFitMm = Math.max(-0.5, Math.min(0.5, out.pressFitMm));
@@ -538,6 +618,20 @@
     // safe placement for the graduated holes: inside the glue land, clear of
     // the neck block / notch and the screw heads
     var keepOut = headKeep.length ? union(blockKeep.concat(headKeep)) : blockKeep;
+    // explicit pickup positions are known up front: keep patch holes off them
+    var pickKeep = [];
+    if (o.pickup !== 'none' && o.pickupYPct > 0) {
+      var sp0 = PICKUPS[o.pickup], pl0 = sp0.lengthMm, pw0 = sp0.widthMm, pr0 = sp0.cornerMm;
+      if (o.pickup === 'custom') { pl0 = Math.max(10, o.pickupLengthMm); pw0 = Math.max(8, o.pickupWidthMm); pr0 = Math.max(0, o.pickupCornerMm); }
+      var pn0 = o.pickupCount, ps0 = o.pickupSpacingMm > 0 ? o.pickupSpacingMm : pw0 + 22, pcy0 = o.pickupYPct / 100 * L, fps = [];
+      for (var ip = 0; ip < pn0; ip++) {
+        var cyp = pcy0 + (ip - (pn0 - 1) / 2) * ps0;
+        fps.push(P(xform(rrectPts(pl0, pw0, pr0), o.pickupXMm, cyp, o.pickupAngleDeg)));
+        if (o.pickupScrews) [-1, 1].forEach(function (sg) { var q0 = xform([[sg * (pl0 / 2 + MIN_BRIDGE_MM + 1 + sp0.screwMm / 2), 0]], o.pickupXMm, cyp, o.pickupAngleDeg)[0]; fps.push(circ(q0[0], q0[1], sp0.screwMm / 2, 16)); });
+      }
+      pickKeep = grow(union(fps), MIN_BRIDGE_MM);
+    }
+    ctx.land = land; ctx.keepOut = keepOut; ctx.pickKeep = pickKeep;
     ctx.fits = function (paths) {
       var pp = union(paths);
       return area(diff(pp, land)) < 0.0005 && area(inter(pp, keepOut)) < 0.0005;
@@ -546,6 +640,11 @@
     // the sound hole design
     var h = holes(o, ctx), H = h.paths;
     if ((o.soundHole === 'f-slim' || o.soundHole === 'bolt') && h.used.fitted === false) warnings.push('The ' + (o.soundHole === 'bolt' ? 'lightning bolt' : 'slim F-hole') + ' does not fit where it is: there is no spot that keeps it ' + GLUE_MARGIN_MM + ' mm clear of the glue shelf (' + (shelfW + GLUE_MARGIN_MM).toFixed(0) + ' mm in from the rim), the neck block and notch, and the screw heads at this size. Make it smaller, or move it (Across / Along); the checks below show what collides.');
+    if (o.soundHole === 'perforated') {
+      if (!h.used.fitted) warnings.push('Perforated gradient: no room for any holes in that region (the glue land, the neck block / notch, the screws and the pickups leave nothing). Try another region, a smaller margin, or a smaller grid spacing.');
+      if (h.used.maxClamped) warnings.push('Perforated gradient: the largest hole was cut down to ' + h.used.maxMm.toFixed(2) + ' mm to keep ' + h.used.minWebMm.toFixed(1) + ' mm of wood between holes at a ' + h.used.spacingMm.toFixed(1) + ' mm grid.');
+      if (h.used.capped) warnings.push('Perforated gradient: stopped at ' + PERF.maxHoles + ' holes; raise the grid spacing or use a smaller region.');
+    }
     if (o.soundHole === 'graduated' && h.used.fitted === false) warnings.push('Graduated holes: there is no spot on this body that keeps them ' + GLUE_MARGIN_MM + ' mm clear of the glue shelf (' + (shelfW + GLUE_MARGIN_MM).toFixed(0) + ' mm in from the rim), the neck block and notch, and the screw heads at this size and spacing. Make the holes smaller, lower the count, reduce the shrink ratio or spacing, or set the position by hand; the checks below show what collides.');
 
     // pickup cutouts
@@ -619,7 +718,7 @@
         if (dS < GLUE_MARGIN_MM) bad.push({ kind: 'screw', mm: dS, msg: 'The sound hole comes within ' + Math.max(0, dS).toFixed(1) + ' mm of a top screw head (keep ' + GLUE_MARGIN_MM + ' mm).' });
       }
       // bridges between separate cut-outs of the design
-      var pieces = H.filter(function (p) { return ClipperLib.Clipper.Area(p) > 0; });
+      var pieces = o.soundHole === 'perforated' ? [] : H.filter(function (p) { return ClipperLib.Clipper.Area(p) > 0; });   // (a patch of holes keeps its web by construction)
       var dMin = Infinity, at = null;
       for (var i = 0; i < pieces.length; i++) for (var j = i + 1; j < pieces.length; j++) {
         var r = minDist(M([pieces[i]]), M([pieces[j]]));
@@ -743,15 +842,36 @@
     return { W: W, H: Hh, tx: tx, cal: cal ? { x: MARGIN, y: calY, size: CAL } : null, label: label, label2: 'Square must measure exactly 100.0 x 100.0 mm. Units: mm, 1:1.' };
   }
 
+  // a regular polygon of 10+ vertices on one circle = a round hole (perforated patches):
+  // exported as a true circle (SVG circle / DXF CIRCLE / PDF curves) instead of its polygon
+  function asCircle(pp, k2) {
+    if (pp.length < 10 || pp.length > 130) return null;
+    var cx = 0, cy = 0, i;
+    pp.forEach(function (q) { cx += q[0]; cy += q[1]; });
+    cx /= pp.length; cy /= pp.length;
+    var r = Math.hypot(pp[0][0] - cx, pp[0][1] - cy);
+    for (i = 1; i < pp.length; i++) if (Math.abs(Math.hypot(pp[i][0] - cx, pp[i][1] - cy) - r) > 0.004) return null;
+    // (shrinking a regular n-gon by k2 leaves its vertices k2 / cos(pi/n) in; the circle is k2 in)
+    return { x: cx, y: cy, r: r + k2 * (1 / Math.cos(Math.PI / pp.length) - 1) };
+  }
+  function split(sb, id) {
+    var paths = sb.layers[id], circles = [], rest = [];
+    if (id !== 'inner' || !sb.hole || sb.hole.style !== 'perforated') return { paths: paths, circles: circles };
+    paths.forEach(function (pp) { var c = asCircle(pp, sb.kerfMm / 2); if (c) circles.push(c); else rest.push(pp); });
+    return { paths: rest, circles: circles };
+  }
+
   function svg(sb, title) {
     var lay = layout(sb, title), sw = 0.1;
     function d(paths) {
       return paths.map(function (pp) { return 'M' + pp.map(function (q) { var t = lay.tx(q); return t[0].toFixed(3) + ' ' + t[1].toFixed(3); }).join(' L') + ' Z'; }).join(' ');
     }
     function layer(id, paths) {
-      if (!paths.length) return '';
-      return '  <g id="' + id + '" inkscape:groupmode="layer" inkscape:label="' + NAMES[id] + '">\n' +
-        '    <path d="' + d(paths) + '" fill="none" stroke="' + COLORS[id] + '" stroke-width="' + sw + '"/>\n  </g>\n';
+      var sp = split(sb, id);
+      if (!sp.paths.length && !sp.circles.length) return '';
+      return '  <g id="' + id + '" inkscape:groupmode="layer" inkscape:label="' + NAMES[id] + '" fill="none" stroke="' + COLORS[id] + '" stroke-width="' + sw + '">\n' +
+        (sp.paths.length ? '    <path d="' + d(sp.paths) + '"/>\n' : '') +
+        sp.circles.map(function (c) { var t = lay.tx([c.x, c.y]); return '    <circle cx="' + t[0].toFixed(3) + '" cy="' + t[1].toFixed(3) + '" r="' + c.r.toFixed(3) + '"/>\n'; }).join('') + '  </g>\n';
     }
     var out = '<?xml version="1.0" encoding="UTF-8"?>\n' +
       '<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" version="1.1" ' +
@@ -791,7 +911,9 @@
       g(0, 'SEQEND'); g(8, name);
     }
     sb.layers.outer.forEach(function (pp) { poly('OUTER_CUT', pp); });
-    sb.layers.inner.forEach(function (pp) { poly('INNER_CUTS', pp); });
+    var spi = split(sb, 'inner');
+    spi.paths.forEach(function (pp) { poly('INNER_CUTS', pp); });
+    spi.circles.forEach(function (c) { var t = pt([c.x, c.y]); g(0, 'CIRCLE'); g(8, 'INNER_CUTS'); g(10, t[0].toFixed(4)); g(20, t[1].toFixed(4)); g(30, 0); g(40, c.r.toFixed(4)); });
     sb.layers.engrave.forEach(function (pp) { poly('ENGRAVE', pp); });
     if (lay.cal) {
       var c = lay.cal, x0 = c.x, y0 = lay.H - c.y - c.size;
@@ -816,7 +938,15 @@
     }
     ['outer', 'inner', 'engrave'].forEach(function (id) {
       if (!sb.layers[id].length) return;
-      c.push(rgb[id] + ' RG'); sb.layers[id].forEach(function (pp) { c.push(path(pp)); });
+      var sp = split(sb, id);
+      c.push(rgb[id] + ' RG'); sp.paths.forEach(function (pp) { c.push(path(pp)); });
+      sp.circles.forEach(function (cc) {   // four Bezier arcs
+        var t = lay.tx([cc.x, cc.y]), x = t[0], y = lay.H - t[1], r = cc.r, k = 0.5523 * r;
+        c.push((x + r).toFixed(3) + ' ' + y.toFixed(3) + ' m', (x + r).toFixed(3) + ' ' + (y + k).toFixed(3) + ' ' + (x + k).toFixed(3) + ' ' + (y + r).toFixed(3) + ' ' + x.toFixed(3) + ' ' + (y + r).toFixed(3) + ' c',
+          (x - k).toFixed(3) + ' ' + (y + r).toFixed(3) + ' ' + (x - r).toFixed(3) + ' ' + (y + k).toFixed(3) + ' ' + (x - r).toFixed(3) + ' ' + y.toFixed(3) + ' c',
+          (x - r).toFixed(3) + ' ' + (y - k).toFixed(3) + ' ' + (x - k).toFixed(3) + ' ' + (y - r).toFixed(3) + ' ' + x.toFixed(3) + ' ' + (y - r).toFixed(3) + ' c',
+          (x + k).toFixed(3) + ' ' + (y - r).toFixed(3) + ' ' + (x + r).toFixed(3) + ' ' + (y - k).toFixed(3) + ' ' + (x + r).toFixed(3) + ' ' + y.toFixed(3) + ' c', 'h S');
+      });
     });
     if (lay.cal) {
       var cl = lay.cal, x0 = cl.x, y0 = lay.H - cl.y - cl.size;
