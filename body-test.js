@@ -1434,7 +1434,8 @@ function checkTabs(r, p, tag) {
     'round-low': P('round', { jackHolder: true, jackHeightMm: 17 }),
     'cigar-box-pos': P('cigar-box', { jackHolder: true, jackYPct: 40, jackHeightMm: 22 }),
     'license-plate-nobraces': P('license-plate', { jackHolder: true, ladderBraces: false, neckBlockRibs: true }),
-    'parlor-access-ribs': P('parlor', { jackHolder: true, accessPanel: true, neckBlockRibs: true })
+    'parlor-access-ribs': P('parlor', { jackHolder: true, accessPanel: true, neckBlockRibs: true }),
+    't-style-cutaway-bass': P('t-style', { jackHolder: true, jackYPct: 35, jackSide: 'bass' })
   };
   let nBuilt = 0, worstHole = 0;
   Object.keys(cases).forEach(name => {

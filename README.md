@@ -126,6 +126,7 @@ Everything (including the 3D preview) runs locally in plain JavaScript.
 | `test.js` | Headless geometry tests: `node test.js` (also runs `body-test.js`) |
 | `body-builder.html` / `body-app.js` | The body builder page and its controls |
 | `body-geometry.js` | One-piece body: outline, rim + floor, glue shelf, neck block and pocket, access panel, top/cover outlines (pure JS — runs in Node too) |
+| `jack.js` | The jack holder maths: the bayonet seat, the detent bump, the lock and release numbers, the layer-by-layer seat shape (pure JS) |
 | `soundboard.js` | The laser-cut soundboard: sound holes, pickup cutouts, clearance checks, kerf / press-fit offsets, SVG / DXF / PDF export (pure JS) |
 | `body-test.js` | Body builder tests: `node body-test.js` |
 | `preview.js` | The canvas 3D preview, packaged for the body page |
@@ -387,6 +388,34 @@ the fretboard builder.
   plate STL (when the access panel is on), the soundboard (SVG / DXF /
   PDF, above) and the cover outline (with its screw holes) as 1:1 SVG or
   DXF.
+
+- **Jack holder tab** (off by default on every style): a ¼″ mono jack
+  seat in the side wall, and a separate printed **cup** that holds the jack.
+  - *The cup* (STL download in the tab): a 26 × 2 mm flange, a 21.5 mm × 8.5 mm barrel,
+    a 9.7 mm hole and a 13 mm across-flats × 3 mm hex pocket for the jack's nut.
+    Nothing else holds the jack, and it has no thread: the cup locks with a **quarter-turn bayonet**
+    (two lugs 180° apart, 45° undersides so it pulls tight, a 45° countersink on the lip to match)
+    plus a small **detent bump** (0.65 mm by default, about 0.25 mm of real squeeze after print tolerance) that the lug has to climb
+    over. Turn it a quarter turn clockwise to lock; it clicks. A firm quarter-turn by hand unlocks it;
+    a pull on the cable alone does not (the lug sits behind the bump and the 45° face
+    pulls it in, not out). Numbers on the tab: install about 18 N at the rim, release about 29 N,
+    pull-out about 170 N (limited by the wedge on the lug faces; shear is about 660 N).
+    These are estimates for printed PETG (E 2000 MPa, shear 15 MPa, friction 0.3). Print one and check it.
+  - *The body*: a flat that the flange seats on (it handles the curve of a parlor side),
+    the hole, the bayonet grooves, and a **reinforcing boss** inside the wall (about 32 mm
+    wide × 9 mm deep, tied into the floor and the shelf; 3.5 mm of plastic beside and behind the grooves,
+    lip 2.2–3.8 mm). The ladder brace stops at the boss and keeps clear of the screw tabs, the ribs and the
+    back panel. The **Body tab** shows the boss and the hole when the toggle is on. Position (% from the tail, 0 = the widest point of that side), side, and height are
+    adjustable. The default on the T-Style is the lower bout, treble side, widest point (about
+    78 mm from the tail, hole centre 19.5 mm up).
+  - *Support-free*: the body and the cup both print without supports (the seat is built layer by layer so every roof overhangs
+    less than a 0.4 mm step; the detent is rasterised the same way). Where the flat would stand more than 4 mm proud
+    of the side it says so; where the side is too curved (over 8 mm), or the boss hits the neck block or the back opening,
+    the holder is left out with the reason. On rare grazing meshes the holder is slid
+    along the side by up to 0.6 mm to keep the mesh closed (reported as `nudgedMm`).
+  - *Not built*: the printed-thread mode (the bayonet does the job; skipped on purpose).
+  - *Known cosmetics / limits*: a small notch at the apex of the bore roof, a 13 mm flat-seat bridge for the nut pocket
+    (choose the cone option to remove it), and the force numbers above are estimates.
 
 Print in PETG (or ASA), 0.2 mm layers, 7 perimeters (the rim and shelf
 print fully solid), 6 top and bottom layers and normal infill (15–25%), with

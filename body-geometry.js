@@ -1184,6 +1184,20 @@
       r2 = buildOnce(input, nudges[i], 0);
       if (r2.meta.screwTop && !meshBadEdges(r2.body)) { r2.meta.screwTop.nudgedMm = nudges[i]; return r2; }
     }
+    // The jack holder's flat or boss can also meet the side wall at a grazing angle (seen on the T-Style cutaway side): slide the
+    // holder along the side by a fraction of a millimetre (the seam moves or goes away; the holder is otherwise identical)
+    if (r.meta.jack && r.meta.jack.on) {
+      var jn = [0.07, -0.07, 0.17, -0.17, 0.29, -0.29, 0.43, -0.43, 0.61, -0.61];
+      for (i = 0; i < jn.length; i++) {
+        r2 = buildOnce(input, 0, 0, jn[i]);
+        if (r2.meta.jack && r2.meta.jack.on && !meshBadEdges(r2.body)) { r2.meta.jack.nudgedMm = jn[i]; return r2; }
+      }
+      // with the screw tabs on as well, the two seams can be independent: try the two nudges together
+      if (r.meta.screwTop) for (i = 0; i < 4; i++) {
+        r2 = buildOnce(input, nudges[i], 0, jn[i]);
+        if (r2.meta.jack && r2.meta.jack.on && r2.meta.screwTop && !meshBadEdges(r2.body)) { r2.meta.jack.nudgedMm = jn[i]; r2.meta.screwTop.nudgedMm = nudges[i]; return r2; }
+      }
+    }
     // Rarely the neck block's outer wall crosses the rim at a grazing angle
     // (an odd pocket size on a curvy outline): make the block wall a few
     // microns thicker (0.011-0.037 mm; the slicer can't tell) and rebuild.
@@ -1194,11 +1208,12 @@
     }
     // Still not clean (seen only for a very small T-Style pocket, about 1.25 x 2.0 in, where the block's rounded corner meets the cutaway
     // curve at a grazing angle): hand the mesh back but say so
-    if (r.meta.shape === 'tstyle') r.warnings.push('The mesh has open edges at this pocket size (' + (+(input.pocketWidthIn || DEFAULTS.pocketWidthIn)).toFixed(2) + ' x ' + (+(input.pocketLengthIn || DEFAULTS.pocketLengthIn)).toFixed(2) + ' in on the T-Style, where the block corner meets the cutaway curve at a grazing angle). Change the pocket width or length by 0.1 in or more before slicing.');
+    if (r.meta.jack && r.meta.jack.on) r.warnings.push('The mesh has open edges where the jack holder meets the side (a bayonet slot meets the side wall at a grazing angle). Move the jack holder along the side by 1 mm or more, or change its height, before slicing.');
+    else if (r.meta.shape === 'tstyle') r.warnings.push('The mesh has open edges at this pocket size (' + (+(input.pocketWidthIn || DEFAULTS.pocketWidthIn)).toFixed(2) + ' x ' + (+(input.pocketLengthIn || DEFAULTS.pocketLengthIn)).toFixed(2) + ' in on the T-Style, where the block corner meets the cutaway curve at a grazing angle). Change the pocket width or length by 0.1 in or more before slicing.');
     return r;
   }
 
-  function buildOnce(input, tabNudge, blockJitter) {
+  function buildOnce(input, tabNudge, blockJitter, jackNudge) {
     var p = withDefaults(input);
     p.accessPanel = p.accessPanel === true || p.accessPanel === 'true' || p.accessPanel === 1;
     p.fitBed = !(p.fitBed === false || p.fitBed === 'false' || p.fitBed === 0);
@@ -1366,7 +1381,7 @@
         yS = plat.length ? (plat[0][0] + plat[plat.length - 1][0]) / 2 : 0.3 * L;
         // a plateau with a gap in it (not seen) would put the centre in the gap: take the sample nearest the middle
       }
-      yS = clamp(yS, jd.wBoss + 2, L - jd.wBoss - 2);
+      yS = clamp(yS + (jackNudge || 0), jd.wBoss + 2, L - jd.wBoss - 2);
       var eMax = -1, eMin = 1e9;
       for (var y2 = yS - jd.wPad; y2 <= yS + jd.wPad + 1e-9; y2 += 0.25) {
         var e2 = ext(y2);
