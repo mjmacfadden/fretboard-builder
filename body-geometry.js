@@ -128,7 +128,7 @@
     jackBarrelMm: 21.5,      // cup: barrel diameter
     jackBarrelLenMm: 8.5,    // cup: barrel length under the flange
     jackFitMm: 0.2,          // radial clearance, barrel in the seat
-    jackDetentMm: 0.55,      // detent bump height in the seat (0 = none)
+    jackDetentMm: 0.65,      // detent bump height in the seat (0 = none)
     jackNutSeat: 'flat',     // 'flat' (13 mm bridge under the nut) or 'cone' (45 degree seat, longer cup, no bridge)
     bedMm: 305,              // the print bed: Bambu H2C, RIGHT nozzle, 305 x 320 mm (bambulab.com/en/h2c/specs): X, across the printer
     bedWidthMm: 320,         // ... and Y, front to back (0 = a square bed of bedMm). The body's long side always lies along the longer one

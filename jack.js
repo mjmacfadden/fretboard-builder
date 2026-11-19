@@ -33,7 +33,7 @@
     jackBarrelMm: 21.5,
     jackBarrelLenMm: 8.5,    // flange underside to the closed end
     jackFitMm: 0.2,          // radial clearance, barrel in the seat
-    jackDetentMm: 0.55,      // detent bump height in the seat (0 = no detent); the lug is 0.4 mm clear of the groove floor
+    jackDetentMm: 0.65,      // detent bump height in the seat (0 = no detent); the lug is 0.4 mm clear of the groove floor
     jackNutSeat: 'flat'      // 'flat' (the nut seat is a 13 mm bridge) or 'cone' (45 degree seat: needs no bridging, the cup gets longer)
   };
 
@@ -71,7 +71,7 @@
     d.flangeThickMm = Math.max(1, num(o.jackFlangeThickMm, 2));
     d.barrelMm = Math.max(18, num(o.jackBarrelMm, 21.5));
     d.fitMm = Math.min(0.6, Math.max(0.05, num(o.jackFitMm, 0.2)));
-    d.detentMm = Math.min(1.0, Math.max(0, num(o.jackDetentMm, 0.55)));
+    d.detentMm = Math.min(1.0, Math.max(0, num(o.jackDetentMm, 0.65)));
     // cup (y from the closed end; h from the flange face, the bed when printing)
     d.plateMm = 2.5;                                   // closed end to the nut seat
     d.hexTopY = d.plateMm + d.hexDepthMm;              // y of the pocket's open side
