@@ -36,7 +36,7 @@
   var SB_NUM = ['holeSizeMm', 'holeXMm', 'holeYPct', 'holeCount', 'holeSpacingMm', 'holeAngleDeg', 'holeShrink', 'kerfMm', 'pressFitMm', 'neckFitMm',
     'holeMinMm', 'holeFalloff', 'holeMinHoleMm', 'holeMinWebMm', 'holePatchMarginMm', 'holePatchWidthMm', 'holePatchLengthMm',
     'pickupCount', 'pickupYPct', 'pickupXMm', 'pickupSpacingMm', 'pickupAngleDeg', 'pickupLengthMm', 'pickupWidthMm', 'pickupCornerMm'];
-  var SB_SEL = ['soundHole', 'fVariant', 'pickup', 'holeSide', 'holeGrid', 'holeRegion'];
+  var SB_SEL = ['soundHole', 'pickup', 'holeSide', 'holeGrid', 'holeRegion'];
 
   function readSB() {
     var o = {};
@@ -249,10 +249,9 @@
   function soundboard() {
     if (!result) return;
     var o = readSB(), sh = o.soundHole;
-    $('fvariant-row').hidden = sh !== 'f-single' && sh !== 'f-double';
     $('hole-rows').hidden = sh === 'none';
-    $('count-row').hidden = ['ports', 'starburst', 'rosette', 'slash', 'graduated'].indexOf(sh) < 0;
-    $('spacing-row').hidden = ['f-double', 'ports', 'slash', 'graduated', 'perforated'].indexOf(sh) < 0;
+    $('count-row').hidden = ['ports', 'starburst', 'rosette', 'graduated'].indexOf(sh) < 0;
+    $('spacing-row').hidden = ['ports', 'graduated', 'perforated'].indexOf(sh) < 0;
     $('perf-rows').hidden = sh !== 'perforated';
     $('perf-custom').hidden = sh !== 'perforated' || o.holeRegion !== 'custom';
     $('grad-rows').hidden = $('shrink-row').hidden = sh !== 'graduated';

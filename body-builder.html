@@ -152,26 +152,13 @@
       <select id="soundHole">
         <option value="none">None</option>
         <option value="round" selected>Round</option>
-        <option value="f-single">Single f-hole</option>
-        <option value="f-double">Two f-holes</option>
-        <option value="slash">Slash (cat’s-eye)</option>
         <option value="starburst">Starburst cluster</option>
         <option value="ports">Small ports</option>
         <option value="rosette">Filigree rosette</option>
-        <option value="crescent">Crescent</option>
-        <option value="wave">Wave slot</option>
         <option value="graduated">Graduated holes</option>
         <option value="f-slim">Slim F-hole</option>
         <option value="bolt">Lightning bolt</option>
         <option value="perforated">Perforated gradient</option>
-      </select>
-    </label>
-    <label id="fvariant-row" hidden>
-      F-hole style
-      <select id="fVariant">
-        <option value="classic" selected>Classic (electric)</option>
-        <option value="violin">Violin</option>
-        <option value="ornamental">Ornamental</option>
       </select>
     </label>
     <div id="hole-rows">
@@ -181,7 +168,7 @@
         <span class="row"><input type="number" id="holeXMm" value="" min="-150" max="150" step="1" placeholder="auto"><span class="unit">mm</span></span></label>
       <label>Along <span class="hint">(centre, % of the length from the tail; blank = auto)</span>
         <span class="row"><input type="number" id="holeYPct" value="" min="3" max="97" step="1" placeholder="auto"><span class="unit">%</span></span></label>
-      <label id="count-row">Count <span class="hint">(ports, rays, petals, 2 slashes, or graduated holes (3); blank = auto)</span>
+      <label id="count-row">Count <span class="hint">(ports, rays, petals, or graduated holes (3); blank = auto)</span>
         <span class="row"><input type="number" id="holeCount" value="" min="1" max="24" step="1" placeholder="auto"></span></label>
       <label id="grad-rows" hidden>Side <span class="hint">(graduated holes: which side of the centreline; “Across” is then the distance from it)</span>
         <select id="holeSide"><option value="bass" selected>Bass side</option><option value="treble">Treble side</option></select></label>
@@ -210,7 +197,7 @@
         <label>Patch margin <span class="hint">(inside the glue land; blank = 2 mm)</span>
           <span class="row"><input type="number" id="holePatchMarginMm" value="" min="0.5" max="30" step="0.5" placeholder="2"><span class="unit">mm</span></span></label>
       </div>
-      <label id="spacing-row">Spacing <span class="hint">(between the two f-holes / slashes, or the ports; for graduated holes the gap between the edges; blank = auto)</span>
+      <label id="spacing-row">Spacing <span class="hint">(between the ports; for graduated holes the gap between the edges; blank = auto)</span>
         <span class="row"><input type="number" id="holeSpacingMm" value="" min="5" max="250" step="1" placeholder="auto"><span class="unit">mm</span></span></label>
       <label>Angle <span class="hint">(tilt; blank = auto)</span>
         <span class="row"><input type="number" id="holeAngleDeg" value="" min="-180" max="180" step="1" placeholder="auto"><span class="unit">°</span></span></label>

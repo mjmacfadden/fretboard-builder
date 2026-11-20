@@ -44,12 +44,11 @@
 
   var DEFAULTS = {
     soundHole: 'round',      // see HOLE_STYLES
-    fVariant: 'classic',     // f-hole variant: classic | violin | ornamental
     holeSizeMm: 0,           // main size (diameter / length); 0 = automatic for the body
     holeXMm: null,           // centre across the body (mm from the centreline); null = automatic
     holeYPct: 0,             // centre along the body (% of the length from the tail); 0 = automatic
-    holeCount: 0,            // ports / rays / petals / slashes; 0 = automatic
-    holeSpacingMm: 0,        // between the two f-holes, or between ports; 0 = automatic
+    holeCount: 0,            // ports / rays / petals / graduated holes; 0 = automatic
+    holeSpacingMm: 0,        // between ports, graduated-hole edges or perforations; 0 = automatic
     holeAngleDeg: null,      // tilt; null = automatic
     holeShrink: 0,           // graduated holes: each hole this fraction of the one before (0.3-1); 0 = automatic (0.69)
     holeGrid: 'hex',         // perforated gradient: hex (staggered rows) | square
@@ -83,14 +82,9 @@
   var HOLE_STYLES = [
     ['none', 'None'],
     ['round', 'Round'],
-    ['f-single', 'Single f-hole'],
-    ['f-double', 'Two f-holes'],
-    ['slash', 'Slash (cat\u2019s-eye)'],
     ['starburst', 'Starburst cluster'],
     ['ports', 'Small ports'],
     ['rosette', 'Filigree rosette'],
-    ['crescent', 'Crescent'],
-    ['wave', 'Wave slot'],
     ['graduated', 'Graduated holes'],
     ['f-slim', 'Slim F-hole'],
     ['bolt', 'Lightning bolt'],
@@ -125,7 +119,6 @@
       along: 117.204, across: -88.515, frac: -0.70, alongFrac: 0.3577
     }
   };
-  var F_VARIANTS = [['classic', 'Classic (electric)'], ['violin', 'Violin'], ['ornamental', 'Ornamental']];
 
   // Pickup cutouts in the top (length across the strings x width along
   // them, corner radius), typical routes / ring openings; depth = what a
@@ -164,14 +157,6 @@
     co.AddPaths(paths, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
     var out = new ClipperLib.Paths();
     co.Execute(out, d * S);
-    return union(out);
-  }
-  // a thick open stroke along a polyline (round ends)
-  function stroke(pts, w) {
-    var co = new ClipperLib.ClipperOffset(2, 0.01 * S);
-    co.AddPath(P(pts), ClipperLib.JoinType.jtRound, ClipperLib.EndType.etOpenRound);
-    var out = new ClipperLib.Paths();
-    co.Execute(out, w / 2 * S);
     return union(out);
   }
   function ccw(paths) { return paths.map(function (p) { return ClipperLib.Clipper.Area(p) < 0 ? p.slice().reverse() : p; }); }
@@ -216,40 +201,6 @@
   // ------------------------------------------------------------------
   // Sound-hole shapes, local coordinates (mm), centred on the origin
   // ------------------------------------------------------------------
-  // f-hole: length along y. A stem along an S curve, an eye at each end
-  // (the lower one bigger), variants differ in stem, eyes and nicks.
-  function fHole(variant, len) {
-    var v = { classic: { w: 0.085, r1: 0.075, r2: 0.09, amp: 0.085, nick: false, tear: false },
-      violin: { w: 0.055, r1: 0.075, r2: 0.09, amp: 0.10, nick: true, tear: false },
-      ornamental: { w: 0.065, r1: 0.07, r2: 0.085, amp: 0.11, nick: true, tear: true } }[variant] || null;
-    if (!v) v = { w: 0.085, r1: 0.075, r2: 0.09, amp: 0.085, nick: false, tear: false };
-    var w = Math.max(4, v.w * len), r1 = Math.max(w * 0.75, v.r1 * len), r2 = Math.max(w * 0.85, v.r2 * len), A = v.amp * len;
-    var y0 = -len / 2 + r2, y1 = len / 2 - r1, pts = [];
-    for (var i = 0; i <= 48; i++) { var s = -1 + 2 * i / 48; pts.push([A * Math.sin(Math.PI * s) * 0.5, (y0 + y1) / 2 + s * (y1 - y0) / 2]); }
-    var parts = stroke(pts, w);
-    // the eyes curl off the ends of the stem
-    var e1 = [pts[48][0] + r1 * 0.55, y1], e2 = [pts[0][0] - r2 * 0.55, y0];
-    parts = parts.concat([circ(e1[0], e1[1], r1, 48)], [circ(e2[0], e2[1], r2, 48)]);
-    if (v.tear) { // ornamental: each eye trails a pointed tail, a diamond at the waist
-      [[e1, r1, -60], [e2, r2, 120]].forEach(function (e) {
-        var tl = 2.4 * e[1], c = Math.cos(e[2] * Math.PI / 180), sn = Math.sin(e[2] * Math.PI / 180), dc = e[1] * 0.55 + tl * 0.4;
-        parts.push(P(xform(lensPts(tl, 0.9 * e[1]), e[0][0] + dc * c, e[0][1] + dc * sn, e[2])));
-      });
-      parts = parts.concat([P(xform(lensPts(w * 3.2, w * 1.7), 0, (y0 + y1) / 2, 0))]);
-    }
-    if (v.nick) { // the two little notches at the middle of the stem
-      var nl = w * 0.9, nw = Math.max(1.6, w * 0.28), ym = (y0 + y1) / 2;
-      parts = parts.concat([P([[-w / 2 - nl, ym - nw / 2], [w / 2 + nl, ym - nw / 2], [w / 2 + nl, ym + nw / 2], [-w / 2 - nl, ym + nw / 2]])]);
-    }
-    var out = union(ccw(parts));
-    if (v.tear) { // two small dots either side of the waist diamond, a full bridge away
-      var d = Math.max(3.5, w * 0.6), xd = w * 1.6 + MIN_BRIDGE_MM + 1.5 + d / 2, ymid = (y0 + y1) / 2;
-      out = out.concat([circ(-xd, ymid, d / 2, 32)], [circ(xd, ymid, d / 2, 32)]);
-    }
-    return out;
-  }
-
-
   // SVG path data (M m L l H h V v C c S s Z z) -> one polygon, every curve in
   // `n` pieces
   function flattenSvgPath(d, n) {
@@ -296,15 +247,11 @@
     var roundSize = Math.max(28, Math.min(90, 0.32 * ctx.maxWidth));
     function centreRound(sz) { var y = ctx.blockY0 - sz / 2 - 18; return y; }
     if (st === 'none') return { paths: [], used: used };
-    if (st === 'round' || st === 'rosette' || st === 'starburst' || st === 'crescent') {
-      size = o.holeSizeMm > 0 ? o.holeSizeMm : (st === 'round' ? roundSize : st === 'crescent' ? roundSize * 1.05 : Math.max(70, roundSize * 1.2));
+    if (st === 'round' || st === 'rosette' || st === 'starburst') {
+      size = o.holeSizeMm > 0 ? o.holeSizeMm : (st === 'round' ? roundSize : Math.max(70, roundSize * 1.2));
       cy = Y !== null ? Y : centreRound(size);
-      cx = num(o.holeXMm, 0); ang = num(o.holeAngleDeg, st === 'crescent' ? 90 : 0);
+      cx = num(o.holeXMm, 0); ang = num(o.holeAngleDeg, 0);
       if (st === 'round') out = [circ(cx, cy, size / 2)];
-      if (st === 'crescent') {
-        var R = size / 2, k = [circ(0, 0, R)], bite = [circ(R * 0.38, 0, R * 0.86)];
-        out = T(diff(k, bite), cx, cy, ang);
-      }
       if (st === 'starburst') {
         n = o.holeCount > 0 ? Math.round(o.holeCount) : 8;
         var r0 = size * 0.17, rl = size * 0.30, rw = Math.max(5, size * 0.085), gap = Math.max(MIN_BRIDGE_MM + 1, size * 0.08);
@@ -330,31 +277,6 @@
         }
         used.count = n;
       }
-    } else if (st === 'f-single' || st === 'f-double') {
-      size = o.holeSizeMm > 0 ? o.holeSizeMm : Math.max(60, Math.min(150, 0.36 * L));
-      cy = Y !== null ? Y : 0.42 * L;
-      ang = num(o.holeAngleDeg, 0);
-      var f = fHole(o.fVariant, size);
-      if (st === 'f-single') {
-        cx = num(o.holeXMm, -0.25 * W(cy));
-        out = T(f, cx, cy, ang);
-      } else {
-        sp = o.holeSpacingMm > 0 ? o.holeSpacingMm : 0.5 * W(cy);
-        cx = num(o.holeXMm, 0);
-        out = T(f, cx - sp / 2, cy, ang, false).concat(T(f, cx + sp / 2, cy, -ang, true));
-        used.spacingMm = sp;
-      }
-      used.variant = o.fVariant;
-    } else if (st === 'slash') {
-      size = o.holeSizeMm > 0 ? o.holeSizeMm : Math.max(45, Math.min(120, 0.3 * L));
-      cy = Y !== null ? Y : 0.58 * L;
-      ang = num(o.holeAngleDeg, 60);
-      n = o.holeCount > 0 ? Math.min(2, Math.round(o.holeCount)) : 1;
-      cx = num(o.holeXMm, n === 2 ? 0 : -0.24 * W(cy));
-      var ln = [P(lensPts(size, Math.max(8, size * 0.2)))];
-      if (n === 1) out = T(ln, cx, cy, ang);
-      else { sp = o.holeSpacingMm > 0 ? o.holeSpacingMm : 0.5 * W(cy); out = T(ln, cx - sp / 2, cy, ang).concat(T(ln, cx + sp / 2, cy, 180 - ang)); used.spacingMm = sp; }
-      used.count = n;
     } else if (st === 'ports') {
       size = o.holeSizeMm > 0 ? o.holeSizeMm : 12;
       n = o.holeCount > 0 ? Math.round(o.holeCount) : 5;
@@ -504,14 +426,6 @@
       used.count = perfHoles.length; used.spacingMm = gsp; used.grid = square ? 'square' : 'hex'; used.maxMm = gmax; used.minMm = gmin; used.minHoleMm = gdrop; used.minWebMm = gweb;
       used.maxClamped = gmax < gmaxReq - 1e-9; used.capped = capped; used.patches = perfPatches; used.region = rg; used.falloff = gfall; used.marginMm = gmar;
       used.holes = perfHoles; used.fitted = perfHoles.length > 0;
-    } else if (st === 'wave') {
-      size = o.holeSizeMm > 0 ? o.holeSizeMm : Math.max(50, Math.min(130, 0.34 * L));
-      cy = Y !== null ? Y : 0.5 * L;
-      cx = num(o.holeXMm, -0.24 * W(cy));
-      ang = num(o.holeAngleDeg, 90);
-      var ww = Math.max(6, size * 0.08), amp = size * 0.09, pts = [];
-      for (var m = 0; m <= 80; m++) { var s = -1 + 2 * m / 80; pts.push([s * (size / 2 - ww / 2), amp * Math.sin(Math.PI * 1.5 * (s + 1))]); }
-      out = T(stroke(pts, ww), cx, cy, ang);
     }
     used.sizeMm = size; used.x = cx; used.y = cy; used.yPct = 100 * cy / L; used.angleDeg = ang;
     return { paths: union(ccw(out)), used: used };
@@ -562,7 +476,6 @@
     out.holeSide = out.holeSide === 'treble' ? 'treble' : 'bass';
     out.holeGrid = out.holeGrid === 'square' ? 'square' : 'hex';
     out.holeRegion = ['bass', 'treble', 'custom'].indexOf(out.holeRegion) >= 0 ? out.holeRegion : 'both';
-    if (!F_VARIANTS.some(function (h) { return h[0] === out.fVariant; })) out.fVariant = 'classic';
     out.kerfMm = Math.max(0, Math.min(1, out.kerfMm));
     out.pressFitMm = Math.max(-0.5, Math.min(0.5, out.pressFitMm));
     out.neckFitMm = Math.max(-0.5, Math.min(0.5, out.neckFitMm));
@@ -734,7 +647,7 @@
         if (dMin < MIN_BRIDGE_MM) bad.push({ kind: 'bridge', mm: dMin, at: at, msg: 'Thin wood: only ' + dMin.toFixed(1) + ' mm between two cut-outs (near x ' + at[0].toFixed(0) + ', y ' + at[1].toFixed(0) + ' mm); keep at least ' + MIN_BRIDGE_MM + ' mm.' });
       }
       // a narrow neck inside a single cut-out piece of wood: wood islands
-      // (e.g. the crescent's inner horn) are covered by the bridge check
+      // are covered by the bridge check
     }
     if (pk) {
       var PUall = union(PU.concat(puScrewPaths));
@@ -981,7 +894,7 @@
   function pdfStr(s) { return String(s).replace(/[^\x20-\x7e]/g, '-').replace(/([\\()])/g, '\\$1'); }
 
   var api = {
-    DEFAULTS: DEFAULTS, HOLE_STYLES: HOLE_STYLES, PICKUPS: PICKUPS, F_VARIANTS: F_VARIANTS, PLATE: PLATE, MIN_BRIDGE_MM: MIN_BRIDGE_MM, GLUE_MARGIN_MM: GLUE_MARGIN_MM,
+    DEFAULTS: DEFAULTS, HOLE_STYLES: HOLE_STYLES, PICKUPS: PICKUPS, PLATE: PLATE, MIN_BRIDGE_MM: MIN_BRIDGE_MM, GLUE_MARGIN_MM: GLUE_MARGIN_MM,
     COLORS: COLORS, build: build, svg: svg, dxf: dxf, pdf: pdf, withDefaults: withDefaults
   };
   if (isNode) module.exports = api; else global.SoundBoard = api;
