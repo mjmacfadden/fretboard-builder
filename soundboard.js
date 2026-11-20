@@ -167,7 +167,7 @@
     for (var i = 0; i < n; i++) { var a = 2 * Math.PI * i / n; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
     return P(pts);
   }
-  // pointed lens (cat's-eye) along x, centred on the origin
+  // pointed lens along x, centred on the origin (starburst rays, rosette petals)
   function lensPts(len, wid, n) {   // counter-clockwise
     n = n || 36;
     var top = [], bot = [];
