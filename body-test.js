@@ -1663,4 +1663,52 @@ function checkTabs(r, p, tag) {
   console.log('Body 3 ok: Custom body style and the five retired sound holes (+ f-hole style) removed; old saved values fall back to the default style / sound hole cleanly');
 }
 
+// === Body 4: sticky preview panel ============================================
+{
+  const PV = require('./preview.js');
+  const html = fs.readFileSync(path.join(__dirname, 'body-builder.html'), 'utf8'), css = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8');
+  const app = fs.readFileSync(path.join(__dirname, 'body-app.js'), 'utf8');
+  const rule = sel => { const m = html.match(new RegExp(sel.replace(/[.>]/g, c => '\\' + c) + '\\s*\\{([^}]*)\\}')); return m ? m[1] : ''; };
+  const out = rule('main > .output');
+  assert.ok(/position:\s*sticky/.test(out) && /top:\s*\.75rem/.test(out) && /align-self:\s*start/.test(out), '4: the output panel is sticky (top .75rem, align-self start in the grid)');
+  assert.ok(/max-height:\s*calc\(100vh/.test(out) && /overflow-y:\s*auto/.test(out), '4: capped to the viewport, scrolling inside');
+  assert.ok(/position:\s*sticky/.test(rule('.output > .tabs')), '4: the tabs stay pinned at the top of the panel');
+  assert.ok(!/overflow\s*:\s*(hidden|auto|scroll)/.test((css.match(/(^|\n)(html|body|main)\s*\{[^}]*\}/g) || []).join('')), '4: no ancestor (html, body, main) sets overflow');
+  const mob = html.slice(html.indexOf('@media (max-width: 820px)'));
+  assert.ok(/order:\s*-1/.test(mob) && /max-height:\s*45vh/.test(mob) && /\.unpinned\s*\{[^}]*position:\s*static/.test(mob), '4: phones: preview first, pinned at <= 45% of the screen, can be unpinned');
+  assert.ok(/id="pin-preview"/.test(html) && /classList\.toggle\('unpinned'\)/.test(app), '4: the pin button toggles it');
+  assert.ok(/canvas\s*\{\s*touch-action:\s*none/.test(html), '4: touch-action none on the preview canvases');
+  // preview: non-passive wheel, ResizeObserver, two-finger pinch
+  const mk = tag => { const el = { tag, style: {}, children: [], L: {}, O: {}, attrs: {}, clientWidth: 600, clientHeight: 400, width: 600, height: 400,
+    addEventListener(t, fn, o) { (this.L[t] = this.L[t] || []).push(fn); this.O[t] = o; }, appendChild(c) { this.children.push(c); return c; }, setAttribute(k, v) { this.attrs[k] = v; },
+    getBoundingClientRect() { return { left: 0, top: 0, width: 600, height: 400 }; }, getContext(k) { return k === '2d' ? new Proxy({}, { get: (o, p) => p === 'canvas' ? el : () => ({ addColorStop() {} }), set: () => true }) : null; },
+    fire(t, ev) { let pd = false; (this.L[t] || []).forEach(fn => fn(Object.assign({ preventDefault() { pd = true; }, stopPropagation() {}, clientX: 300, clientY: 200 }, ev))); return pd; } }; return el; };
+  const oldDoc = global.document, oldWin = global.window, oldRO = global.ResizeObserver;
+  let observed = null, roCb = null;
+  global.document = { createElement: mk }; global.window = { addEventListener() {} };
+  global.ResizeObserver = function (cb) { roCb = cb; this.observe = el => { observed = el; }; };
+  try {
+    const box = mk('div'), pv = PV.create(box, mk('p'));
+    pv.setScene([{ tris: new Float32Array([0, 0, 0, 100, 0, 0, 0, 200, 50]), color: [200, 170, 110] }]);
+    assert.ok(pv.canvas.O.wheel && pv.canvas.O.wheel.passive === false, '4: the wheel listener is non-passive');
+    assert.ok(pv.canvas.fire('wheel', { deltaY: -50, deltaMode: 0, ctrlKey: true }), '4: a trackpad pinch over the preview is kept from zooming the page');
+    assert.ok(pv.canvas.fire('wheel', { deltaY: -50, deltaMode: 0, ctrlKey: false }), '4: ... and a plain wheel from scrolling it');
+    assert.strictEqual(pv.canvas.style.touchAction, 'none', '4: the canvas sets touch-action none');
+    assert.strictEqual(observed, box, '4: a ResizeObserver watches the preview box');
+    box.clientHeight = 250; roCb([]); assert.strictEqual(pv.canvas.height, 250, '4: the canvas follows the box height (the sticky cap)');
+    box.clientWidth = 0; roCb([]); box.clientWidth = 600; box.clientHeight = 300; roCb([]); assert.strictEqual(pv.canvas.height, 300, '4: ... and after a hidden tab is shown again');
+    pv.setView({ zoom: 1 }); const az0 = pv.getView().az;
+    pv.canvas.fire('pointerdown', { pointerType: 'touch', pointerId: 1, clientX: 250, clientY: 200, button: 0 });
+    pv.canvas.fire('pointerdown', { pointerType: 'touch', pointerId: 2, clientX: 350, clientY: 200, button: 0 });
+    pv.canvas.fire('pointermove', { pointerType: 'touch', pointerId: 2, clientX: 450, clientY: 200 });
+    approx(pv.getView().zoom, 2, 1e-9, '4: spreading two fingers from 100 to 200 px apart zooms 2x');
+    assert.strictEqual(pv.getView().az, az0, '4: ... without spinning');
+    pv.canvas.fire('pointerup', { pointerType: 'touch', pointerId: 2 }); pv.canvas.fire('pointerup', { pointerType: 'touch', pointerId: 1 });
+    pv.canvas.fire('pointerdown', { pointerType: 'touch', pointerId: 3, clientX: 300, clientY: 200, button: 0 });
+    pv.canvas.fire('pointermove', { pointerType: 'touch', pointerId: 3, clientX: 350, clientY: 200 });
+    assert.ok(pv.getView().az !== az0, '4: one finger still spins');
+  } finally { global.document = oldDoc; global.window = oldWin; global.ResizeObserver = oldRO; }
+  console.log('Body 4 ok: sticky preview panel (viewport-capped, tabs pinned, phones: first and <= 45% high, unpinnable), non-passive wheel, ResizeObserver, two-finger pinch');
+}
+
 console.log('\nALL BODY TESTS PASSED');

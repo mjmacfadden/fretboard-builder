@@ -372,6 +372,13 @@
   $('tab-body').addEventListener('click', function () { setTab('body'); });
   $('tab-sb').addEventListener('click', function () { setTab('sb'); });
   $('tab-jack').addEventListener('click', function () { setTab('jack'); });
+  // narrow screens: the preview is pinned to the top; this lets it scroll away (and back)
+  $('pin-preview').addEventListener('click', function () {
+    var out = document.querySelector('main > .output'), un = out.classList.toggle('unpinned');
+    this.setAttribute('aria-pressed', String(!un));
+    this.textContent = un ? '📌 Pin' : '📌 Unpin';
+    this.title = un ? 'Pin the preview to the top of the screen' : 'Unpin the preview so it scrolls with the page';
+  });
   $('dl-cover-svg').addEventListener('click', function () { if (result && result.cover) download(B.panelSVG(coverCut(), 'Cover plate (outer face)'), result.names.coverSvg, 'image/svg+xml'); });
   $('dl-cover-dxf').addEventListener('click', function () { if (result && result.cover) download(B.panelDXF(coverCut()), result.names.coverDxf, 'application/dxf'); });
 

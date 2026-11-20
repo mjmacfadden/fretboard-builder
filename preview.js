@@ -3,7 +3,8 @@
  * preview, packaged for reuse (used by the body builder page).
  * Same controls: drag to orbit (all the way under), right-drag or
  * shift-drag to pan, scroll to zoom (0.5x to 64x, toward the cursor;
- * a trackpad pinch is 2.5x as sensitive), double-click or the home button to reset the view.
+ * a trackpad pinch is 2.5x as sensitive; on a touch screen one finger spins and two
+ * fingers pinch-zoom), double-click or the home button to reset the view.
  *
  * Drawn with WebGL and a depth buffer when the browser has it (exact
  * hidden-surface removal: thin walls and long rim faces never show
@@ -36,6 +37,7 @@
     canvas.style.width = '100%';
     canvas.style.height = '100%';
     canvas.style.cursor = 'grab';
+    canvas.style.touchAction = 'none';
     canvas.title = 'Drag to spin · right-drag to pan · scroll or pinch to zoom · double-click to reset';
     container.appendChild(canvas);
     var ctx = null, gl = null;
@@ -339,7 +341,16 @@
     }
 
     var dragMode = null, lastX = 0, lastY = 0; // 'orbit' | 'pan'
+    // touch: one finger spins, two fingers pinch-zoom about their midpoint (the canvas has
+    // touch-action: none, so the page neither scrolls nor zooms under the fingers)
+    var touches = {}, pinchD = 0;
+    function touchList() { return Object.keys(touches).map(function (k) { return touches[k]; }); }
+    function touchDist() { var t = touchList(); return t.length < 2 ? 0 : Math.hypot(t[0][0] - t[1][0], t[0][1] - t[1][1]); }
     canvas.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'touch') {
+        touches[e.pointerId] = [e.clientX, e.clientY];
+        if (touchList().length >= 2) { dragMode = null; pinchD = touchDist(); if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId); return; }
+      }
       // right button (or shift+drag) pans; left button orbits
       dragMode = (e.button === 2 || e.shiftKey) ? 'pan' : 'orbit';
       lastX = e.clientX; lastY = e.clientY;
@@ -347,6 +358,15 @@
       if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', function (e) {
+      if (e.pointerType === 'touch' && touches[e.pointerId]) {
+        touches[e.pointerId] = [e.clientX, e.clientY];
+        if (touchList().length >= 2) {
+          var d = touchDist(), t = touchList();
+          if (pinchD > 0 && d > 0) zoomAt(d / pinchD, (t[0][0] + t[1][0]) / 2, (t[0][1] + t[1][1]) / 2);
+          pinchD = d;
+          return;
+        }
+      }
       if (!dragMode) return;
       var dx = e.clientX - lastX, dy = e.clientY - lastY;
       lastX = e.clientX; lastY = e.clientY;
@@ -362,22 +382,19 @@
       }
       draw();
     });
-    function endDrag() { dragMode = null; canvas.style.cursor = 'grab'; }
+    function endDrag(e) {
+      if (e && touches[e.pointerId]) { delete touches[e.pointerId]; pinchD = touchDist(); }
+      dragMode = null; canvas.style.cursor = 'grab';
+    }
     canvas.addEventListener('pointerup', endDrag);
     canvas.addEventListener('pointercancel', endDrag);
     canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-    canvas.addEventListener('wheel', function (e) {
-      e.preventDefault();
-      // Zoom toward the cursor: adjust the pan by the same factor so
-      // the board point under the mouse stays under the mouse.
+    // Zoom toward a point (client coordinates): adjust the pan by the same
+    // factor so the model point under it stays put.
+    function zoomAt(step, clientX, clientY) {
       var rect = canvas.getBoundingClientRect();
       var k = rect.width ? canvas.width / rect.width : 1;
-      var mx = (e.clientX - rect.left) * k, my = (e.clientY - rect.top) * k;
-      // Scale the step by the wheel delta so trackpads zoom smoothly and a
-      // mouse notch is ~15%. Max 64x shows ~8 mm across the view, close
-      // enough to inspect the edge round-over and fret ends. The view is
-      // orthographic, so there is no near plane to clip through.
-      var step = wheelZoomFactor(e.deltaY, e.deltaMode, e.ctrlKey);
+      var mx = (clientX - rect.left) * k, my = (clientY - rect.top) * k;
       var newZoom = clamp(zoom * step, MIN_ZOOM, MAX_ZOOM);
       var r = newZoom / zoom;
       if (r !== 1) {
@@ -386,6 +403,16 @@
         zoom = newZoom;
       }
       draw();
+    }
+    // non-passive, so preventDefault keeps a wheel or a trackpad pinch (ctrl+wheel) over the
+    // preview from scrolling or zooming the page.
+    canvas.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      // Scale the step by the wheel delta so trackpads zoom smoothly and a
+      // mouse notch is ~15%. Max 64x shows ~8 mm across the view, close
+      // enough to inspect the edge round-over and fret ends. The view is
+      // orthographic, so there is no near plane to clip through.
+      zoomAt(wheelZoomFactor(e.deltaY, e.deltaMode, e.ctrlKey), e.clientX, e.clientY);
     }, { passive: false });
     // The view a tab opens with: the default angle, zoom 1 and the auto-framed centre of
     // its scene. Captured whenever the scene is framed afresh (setScene without keepView).
@@ -413,6 +440,9 @@
     homeBtn.addEventListener('click', function (e) { e.stopPropagation(); resetView(); });
     container.appendChild(homeBtn);
     window.addEventListener('resize', resize);
+    // the container's size also changes without a window resize (the sticky panel's height
+    // cap, a tab shown again after being hidden, the pinned / unpinned preview on a phone)
+    if (typeof ResizeObserver === 'function') new ResizeObserver(function () { resize(); }).observe(container);
 
     resize();
     // Jump to a view: { az, el, zoom, center: [x, y, z] } (any subset).
