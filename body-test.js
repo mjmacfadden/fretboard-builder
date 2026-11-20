@@ -150,7 +150,7 @@ function build(name, p) {
 const P = (k, extra) => Object.assign(B.styleParams(k), extra || {});
 const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
 
-// === Body A: style presets, generic names, Custom detection ==============
+// === Body A: style presets, generic names, edited-preset detection ========
 {
   assert.deepStrictEqual(B.STYLE_KEYS, ['parlor', 'small-dread', 'round', 'cigar-box', 'license-plate', 't-style']);
   B.STYLE_KEYS.forEach(k => {
@@ -158,7 +158,7 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
     assert.strictEqual(p.style, k);
     assert.strictEqual(B.matchStyle(p), k, `A: ${k} matches itself`);
     const edited = Object.assign({}, p, { depthIn: p.depthIn + 0.1 });
-    assert.strictEqual(B.matchStyle(edited), 'custom', `A: editing ${k} -> custom`);
+    assert.strictEqual(B.matchStyle(edited), null, `A: editing ${k} matches no preset (no Custom style)`);
   });
   // the clamshell is gone: no halves, channels, lips, collars, bolts
   ['channelDepthMm', 'lipMm', 'panelFitMm', 'neckCollar', 'neckBolts', 'tailBolts', 'boltSize', 'baseBlockMm', 'tailBlockLengthMm', 'neckBlockSideMm', 'neckBlockEndMm', 'gussetLengthMm'].forEach(k =>
@@ -189,7 +189,7 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
     const m = txt.match(re);
     assert.ok(!m, `A: ${f} mentions "${m && m[0]}"`);
   });
-  console.log('Body A ok: 6 generic style presets, edits switch to Custom, clamshell parameters gone, 2.75 x 1.5 x 0.9in pocket default, no brand names');
+  console.log('Body A ok: 6 generic style presets, edits detected (no Custom style), clamshell parameters gone, 2.75 x 1.5 x 0.9in pocket default, no brand names');
 }
 
 // === Body B: one watertight part per style, access on/off, both screw modes
@@ -1618,6 +1618,49 @@ function checkTabs(r, p, tag) {
       `K: random body ${i} (${k}) support-free`);
   }
   console.log(`Body K ok: ${N} random bodies watertight and support-free`);
+}
+
+// === Body 3: retired options fall back cleanly ==============================
+// Removed: the Custom body style, and the Single / Two f-hole, Slash, Crescent and Wave slot sound holes
+// (with the f-hole style setting). An old saved setting naming any of them loads the defaults, no errors.
+{
+  const SB = require('./soundboard.js');
+  const html = fs.readFileSync(path.join(__dirname, 'body-builder.html'), 'utf8');
+  const app = fs.readFileSync(path.join(__dirname, 'body-app.js'), 'utf8');
+  const sel = id => { const m = html.match(new RegExp('<select id="' + id + '">([\\s\\S]*?)</select>')); return [...m[1].matchAll(/<option value="([^"]+)"/g)].map(x => x[1]); };
+  // body style: the menu is exactly the presets
+  assert.deepStrictEqual(sel('style'), B.STYLE_KEYS, '3: the style menu lists the presets only (no Custom)');
+  assert.ok(!('custom' in B.STYLES), '3: no custom style preset');
+  assert.ok(!/styleEl\.value\s*=\s*'custom'/.test(app), '3: editing a dimension no longer switches the menu to Custom');
+  // an old 'custom' (or unknown) style -> the default preset
+  ['custom', 'bogus', '', undefined].forEach(st => {
+    const p = B.styleParams(st);
+    assert.strictEqual(p.style, B.DEFAULTS.style, `3: styleParams(${JSON.stringify(st)}) -> ${B.DEFAULTS.style}`);
+    assert.deepStrictEqual(p, B.styleParams(B.DEFAULTS.style), `3: styleParams(${JSON.stringify(st)}) is the default preset`);
+  });
+  const old = B.build(Object.assign(B.styleParams('parlor'), { style: 'custom', lengthIn: 12.2, lowerWidthIn: 9.3 }));
+  assert.strictEqual(old.meta.style, B.DEFAULTS.style, '3: a saved style "custom" builds as the default style');
+  approx(old.meta.lengthMm, 12.2 * IN, 0.01, '3: ... keeping its own dimensions');
+  assert.strictEqual(edgeErrors(old.body), 0, '3: ... watertight');
+  assert.strictEqual(B.withDefaults({ style: 'custom' }).style, B.DEFAULTS.style, '3: withDefaults maps "custom" to the default style');
+  // sound holes: gone from the list, the page and the code
+  const gone = ['f-single', 'f-double', 'slash', 'crescent', 'wave'];
+  gone.forEach(h => {
+    assert.ok(!SB.HOLE_STYLES.some(x => x[0] === h), `3: ${h} removed from HOLE_STYLES`);
+    assert.ok(!sel('soundHole').includes(h), `3: ${h} removed from the dropdown`);
+  });
+  assert.deepStrictEqual(sel('soundHole'), SB.HOLE_STYLES.map(x => x[0]), '3: the dropdown matches HOLE_STYLES');
+  assert.deepStrictEqual(SB.HOLE_STYLES.map(x => x[0]), ['none', 'round', 'starburst', 'ports', 'rosette', 'graduated', 'f-slim', 'bolt', 'perforated'], '3: the nine remaining sound holes');
+  assert.ok(!('fVariant' in SB.DEFAULTS) && !SB.F_VARIANTS && !/fVariant|fvariant-row/.test(html + app), '3: the f-hole style setting is gone');
+  const par = B.build(B.styleParams('parlor')).meta, def = SB.build(par, {});
+  assert.strictEqual(def.hole.style, SB.DEFAULTS.soundHole, '3: the default sound hole is ' + SB.DEFAULTS.soundHole);
+  gone.concat(['bogus']).forEach(h => {
+    const sb = SB.build(par, { soundHole: h, fVariant: 'violin', holeCount: 0 });
+    assert.strictEqual(sb.hole.style, SB.DEFAULTS.soundHole, `3: a saved "${h}" loads the default sound hole`);
+    assert.strictEqual(sb.problems.length, 0, `3: ... cleanly`);
+    assert.strictEqual(SB.svg(sb, 't'), SB.svg(def, 't'), `3: ... identical to the default`);
+  });
+  console.log('Body 3 ok: Custom body style and the five retired sound holes (+ f-hole style) removed; old saved values fall back to the default style / sound hole cleanly');
 }
 
 console.log('\nALL BODY TESTS PASSED');

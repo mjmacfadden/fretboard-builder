@@ -265,8 +265,11 @@ the fretboard builder.
   (22% and 41%) are left out and a **Fit check** warning lists the options:
   an opening no wider than 62 mm, brace positions outside 10–56% of the
   length, moving the opening, or no access panel.
-- **Styles**: parlor, small dreadnought style, round, cigar-box style, license plate, the
-  **T-Style** single cutaway and Custom. The T-Style is a faithful uniform
+- **Styles**: parlor, small dreadnought style, round, cigar-box style, license plate and the
+  **T-Style** single cutaway. Each style fills in its dimensions, which stay
+  editable; the menu keeps the chosen style (an edited one downloads as
+  `body-<style>-edited-…`). A saved setting with a style no longer offered
+  (such as the old *Custom*) loads as the default parlor style. The T-Style is a faithful uniform
   copy of `t-style-body-outline.svg` (**12.9″ = 327.66 mm long** and 10.52″ wide
   at 100%, aspect ratio kept), with the neck pocket (2.75″ × 1.5″, **true
   size, never scaled**) at the position of the marker rectangle in the
@@ -291,10 +294,10 @@ the fretboard builder.
   soundboard is the laser-cut plywood top (5.2 mm by default) that presses into the opening
   above the shelf, drawn in 2D for the chosen body, with the neck pocket
   notch, the top screw holes (screw-on top), the sound hole and pickups.
-  - **Sound holes**: none, round, single f-hole (classic, violin or
-    ornamental), two f-holes, slash (cat's-eye), starburst cluster, small
-    ports, filigree rosette, crescent, wave slot, graduated holes, **Slim F-hole**,
-    **Lightning bolt** and **Perforated gradient**. Size, position, count,
+  - **Sound holes**: none, round, starburst cluster, small ports, filigree
+    rosette, graduated holes, **Slim F-hole**, **Lightning bolt** and
+    **Perforated gradient**. A saved setting that names a style no longer
+    offered loads with the default round hole. Size, position, count,
     spacing and angle are adjustable (blank = automatic for the body).
   - **Slim F-hole / Lightning bolt**: the two outlines from the T-Style
     drawing, imported path for path (the F-hole: round ends, a bowl and a slit, about 114 × 36 mm;

@@ -471,7 +471,8 @@
     out.pickupCount = Math.max(1, Math.min(3, Math.round(out.pickupCount) || 1));
     out.calibration = !(out.calibration === false || out.calibration === 'false');
     out.plateMarks = out.plateMarks === true || out.plateMarks === 'true';
-    if (!HOLE_STYLES.some(function (h) { return h[0] === out.soundHole; })) out.soundHole = 'none';
+    // an unknown or retired style (e.g. from an old saved setting) falls back to the default hole
+    if (!HOLE_STYLES.some(function (h) { return h[0] === out.soundHole; })) out.soundHole = DEFAULTS.soundHole;
     out.holeMirror = out.holeMirror === true || out.holeMirror === 'true';
     out.holeSide = out.holeSide === 'treble' ? 'treble' : 'bass';
     out.holeGrid = out.holeGrid === 'square' ? 'square' : 'hex';

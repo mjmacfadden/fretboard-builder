@@ -31,7 +31,7 @@
   var BED_MARGIN = { 'h2c-right': 2, 'h2c-left': 2, 'h2c-both': 2, 'in129': 5 };
   var BEDS = { 'h2c-right': [305, 320], 'h2c-left': [325, 320], 'h2c-both': [300, 320], 'in129': [327.66, 327.66] };
   var styleEl = $('style');
-  var shape = 'bouts';      // the current outline family (kept when you go Custom)
+  var shape = 'bouts';      // the current outline family (from the chosen style)
   var result = null, preview = null, jackPreview = null, jackCup = null, viewMode = 'body', timer = null, tab = 'body';
   var SB_NUM = ['holeSizeMm', 'holeXMm', 'holeYPct', 'holeCount', 'holeSpacingMm', 'holeAngleDeg', 'holeShrink', 'kerfMm', 'pressFitMm', 'neckFitMm',
     'holeMinMm', 'holeFalloff', 'holeMinHoleMm', 'holeMinWebMm', 'holePatchMarginMm', 'holePatchWidthMm', 'holePatchLengthMm',
@@ -83,11 +83,12 @@
     $('plate-row').hidden = shape !== 'box';
   }
 
-  // Style presets fill in the shape fields (see BodyBuilder.STYLES);
-  // editing any of those fields afterwards flips the menu to Custom.
+  // Style presets fill in the shape fields (see BodyBuilder.STYLES); the
+  // fields stay editable and the menu keeps the chosen style (the outline
+  // family). An unknown style falls back to the default.
   function applyStyle(key, quiet) {
     var st = B.STYLES[key];
-    if (!st) { syncShapeRows(); if (!quiet) schedule(); return; }
+    if (!st) { key = B.DEFAULTS.style; st = B.STYLES[key]; styleEl.value = key; }
     var v = st.values;
     shape = v.shape;
     B.STYLE_FIELDS.forEach(function (k) {
@@ -201,7 +202,7 @@
     $('cover-dl-row').hidden = !result.cover;
     $('cover-cut-row').hidden = !result.cover;
 
-    var base = 'body-' + (p.style === 'custom' ? 'custom' : p.style) + '-' + (m.lengthMm / IN).toFixed(2) + 'in' +
+    var base = 'body-' + p.style + (B.matchStyle(p) === p.style ? '' : '-edited') + '-' + (m.lengthMm / IN).toFixed(2) + 'in' +
       (p.leftHanded && m.shape === 'tstyle' ? '-lefty' : '');
     result.names = {
       body: base + '.stl', cover: base + '-cover.stl', topSvg: base + '-top-panel.svg', topDxf: base + '-top-panel.dxf',
@@ -245,7 +246,7 @@
   }
 
   // ---- soundboard (2D, cheap: rebuilt on its own when only its fields change)
-  function sbTitle() { var st = B.STYLES[result.meta.style]; return 'Soundboard, ' + (st ? st.label : 'custom') + ' body'; }
+  function sbTitle() { var st = B.STYLES[result.meta.style] || B.STYLES[B.DEFAULTS.style]; return 'Soundboard, ' + st.label + ' body'; }
   function soundboard() {
     if (!result) return;
     var o = readSB(), sh = o.soundHole;
@@ -326,11 +327,6 @@
 
   // ---- events
   styleEl.addEventListener('change', function () { applyStyle(styleEl.value); });
-  B.STYLE_FIELDS.forEach(function (k) {
-    var el = $(k);
-    if (!el) return;
-    el.addEventListener('input', function () { styleEl.value = 'custom'; });
-  });
   function scheduleField(k) { return function () { if (JACK_CUP_ONLY.indexOf(k) >= 0 && !$('jackHolder').checked) { jackCup = null; drawJack(false); } else schedule(); }; }
   NUM_FIELDS.forEach(function (k) { $(k).addEventListener('input', scheduleField(k)); });
   // neck screw size sets the clearance hole; typing a hole size overrides it (the size shows 'custom')

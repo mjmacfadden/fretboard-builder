@@ -201,13 +201,14 @@
   function styleParams(key) {
     var out = {};
     Object.keys(DEFAULTS).forEach(function (k) { out[k] = DEFAULTS[k]; });
-    var st = STYLES[key];
-    if (st) Object.keys(st.values).forEach(function (k) { out[k] = st.values[k]; });
-    out.style = st ? key : 'custom';
+    var st = STYLES[key] || STYLES[DEFAULTS.style];   // an unknown or retired style (e.g. the old 'custom') -> the default preset
+    Object.keys(st.values).forEach(function (k) { out[k] = st.values[k]; });
+    out.style = STYLES[key] ? key : DEFAULTS.style;
     return out;
   }
 
-  // Which preset (if any) the given values match; 'custom' otherwise.
+  // Which preset the given values match exactly; null when the dimensions
+  // have been edited away from every preset (the style menu keeps its choice).
   function matchStyle(p) {
     for (var i = 0; i < STYLE_KEYS.length; i++) {
       var v = STYLES[STYLE_KEYS[i]].values, ok = true;
@@ -216,7 +217,7 @@
       }
       if (ok) return STYLE_KEYS[i];
     }
-    return 'custom';
+    return null;
   }
 
   function withDefaults(p) {
@@ -225,6 +226,9 @@
       out[k] = (p && p[k] !== undefined && p[k] !== null && p[k] !== '') ? p[k] : DEFAULTS[k];
       if (typeof DEFAULTS[k] === 'number') out[k] = Number(out[k]);
     });
+    // there is no free-form style: an unknown or retired one (e.g. 'custom' from
+    // an old saved setting) is labelled as the default; the shape fields given are kept
+    if (!STYLES[out.style]) out.style = DEFAULTS.style;
     return out;
   }
 
