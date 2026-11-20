@@ -985,7 +985,8 @@ function checkTabs(r, p, tag) {
   // defaults: every style gets all its tabs at the default wall
   B.STYLE_KEYS.forEach(k => {
     const r = B.build(P(k, { screwTop: true }));
-    assert.ok(r.meta.screwTop.count >= 6, `Q: ${k} default tab count ${r.meta.screwTop.count}`);
+    if (k === 'license-plate') assert.strictEqual(r.meta.screwTop.count, 4, 'Q: the license plate gets exactly its four plate-pattern tabs');
+    else assert.ok(r.meta.screwTop.count >= 6, `Q: ${k} default tab count ${r.meta.screwTop.count}`);
   });
   console.log(`Body Q ok: ${n} screw-top builds (6 styles, #4/#6/#8, 8-12 tabs, 2.5-6 mm walls): no tab or hole outside the outer wall, >= 2 mm rim outside every tab (worst ${worst.toFixed(2)} mm), soundboard holes match`);
 }
@@ -1709,6 +1710,61 @@ function checkTabs(r, p, tag) {
     assert.ok(pv.getView().az !== az0, '4: one finger still spins');
   } finally { global.document = oldDoc; global.window = oldWin; global.ResizeObserver = oldRO; }
   console.log('Body 4 ok: sticky preview panel (viewport-capped, tabs pinned, phones: first and <= 45% high, unpinnable), non-passive wheel, ResizeObserver, two-finger pinch');
+}
+
+// === Body 5: license plate top: four tabs on the real plate's hole pattern ===
+{
+  const SB = require('./soundboard.js');
+  const PP = B.PLATE_PATTERN;
+  approx(PP.alongMm, 177.8, 1e-9, '5: 7in along'); approx(PP.acrossMm, 120.65, 1e-9, '5: 4.75in across');
+  assert.strictEqual(PP.label, 'Standard US plate pattern: 7 in x 4.75 in, 1/4 in screws', '5: pattern label');
+  const html = fs.readFileSync(path.join(__dirname, 'body-builder.html'), 'utf8');
+  assert.ok(html.includes(PP.label) && /<select id="plateScrew">/.test(html), '5: the page names the pattern and offers the plate screw choice');
+  assert.strictEqual(B.DEFAULTS.plateScrew, 'tap', '5: 1/4-14 plate screws by default');
+  approx(B.PLATE_SCREWS.tap.pilotMm, 5.2, 1e-9, '5: 5.2 mm pilot for 1/4-14'); approx(B.PLATE_SCREWS.insert.pilotMm, 8.0, 1e-9, '5: 8.0 mm hole for an M6 insert');
+  const want = [[60.325, 63.5], [60.325, 241.3], [-60.325, 241.3], [-60.325, 63.5]];
+  let n = 0;
+  [['tap', 5.2, 3], ['insert', 5.2, 3], ['tap', 1.0, 3], ['insert', 1.0, 3], ['tap', 5.2, 2.5], ['tap', 5.2, 6], ['tap', 3.175, 3]].forEach(([ps, t, wall]) => {
+    const p = P('license-plate', { screwTop: true, plateScrew: ps, panelThicknessMm: t, wallMm: wall, topScrewCount: 12, topScrewSize: '#8' });
+    const r = B.build(p), m = r.meta, st = m.screwTop, tag = `5: ${ps} ${t} mm top, ${wall} mm wall`;
+    assert.ok(st && st.plate, `${tag}: plate tabs`);
+    assert.strictEqual(st.count, 4, `${tag}: exactly four tabs (no generic ones, whatever the count / size settings)`);
+    want.forEach(([x, y]) => assert.ok(st.screws.some(s => Math.abs(s.x - x) < 0.01 && Math.abs(s.y - y) < 0.01), `${tag}: a hole at (${x}, ${y}) to 0.01 mm`));
+    assert.strictEqual(edgeErrors(r.body), 0, `${tag}: watertight`); assert.strictEqual(outerShells(r.body), 1, `${tag}: one piece`);
+    assert.strictEqual(minusScrewCrescents(r, overhangs(r.slabs.levels, r.slabs.body, B.STEP_MM)).filter(b => !m.neckScrews.wells || Math.abs(b.z - m.neckScrews.wellTopZ) > 1e-3).length, 0, `${tag}: support-free`);
+    checkTabs(r, p, tag);   // >= 2 mm of rim outside every tab, nothing outside the outline, soundboard holes at the tabs
+    // the screw: enough thread, a hole deep enough, enough plastic round it
+    assert.ok(st.biteMm >= B.PLATE_SCREWS[ps].minBiteMm - 1e-6 && st.biteMm <= st.holeDepthMm - 1, `${tag}: ${st.biteMm.toFixed(1)} mm of screw in a ${st.holeDepthMm} mm hole`);
+    if (ps === 'insert') assert.ok(st.holeDepthMm >= B.PLATE_SCREWS.insert.insertLenMm + 3 - 1e-6, `${tag}: room for the insert`);
+    assert.ok((st.bossMm - st.pilotMm) / 2 >= (ps === 'tap' ? 6.35 : 6) - 1e-9, `${tag}: >= 2 x the screw radius of plastic round the hole`);
+    // no collisions: the neck block / pocket in plan, the braces below
+    assert.ok(st.plate.blockClearMm >= 2 && st.plate.pocketClearMm >= 2, `${tag}: clear of the neck block (${st.plate.blockClearMm.toFixed(1)} mm) and pocket`);
+    assert.ok(st.plate.braceGapMm === null || st.plate.braceGapMm >= 1, `${tag}: ${st.plate.braceGapMm} mm above the brace under the tail tabs`);
+    assert.ok(!r.warnings.some(w => /plate|tab/i.test(w)), `${tag}: no tab warnings: ${r.warnings.join(' ')}`);
+    // soundboard: four 6.5 mm holes exactly there
+    const sb = SB.build(m, { kerfMm: 0, plateMarks: true });
+    assert.strictEqual(sb.screws.count, 4, `${tag}: soundboard: 4 screw holes`); assert.strictEqual(sb.screws.clearanceMm, 6.5, `${tag}: 6.5 mm clearance`);
+    assert.strictEqual(sb.screws.plate, PP.label, `${tag}: soundboard names the pattern`);
+    assert.ok(!sb.plate, `${tag}: the plate slots are not engraved on top of the cut holes`);
+    want.forEach(([x, y]) => assert.ok(sb.layers.inner.some(pp => { const cx = pp.reduce((a, q) => a + q[0], 0) / pp.length, cy = pp.reduce((a, q) => a + q[1], 0) / pp.length;
+      const d = 2 * pp.reduce((a, q) => a + Math.hypot(q[0] - cx, q[1] - cy), 0) / pp.length; return Math.abs(cx - x) < 0.01 && Math.abs(cy - y) < 0.01 && Math.abs(d - 6.5) < 0.05; }), `${tag}: soundboard 6.5 mm hole at (${x}, ${y})`));
+    ['svg', 'dxf', 'pdf'].forEach(f => assert.ok(SB[f](sb, 't').length > 100, `${tag}: ${f} exports`));
+    n++;
+  });
+  // with the access panel, the neck ribs and the jack holder on, the four tabs still fit
+  [{ accessPanel: true }, { neckBlockRibs: true }, { jackHolder: true }, { pocketCorners: 'square' }].forEach(ex => {
+    const r = B.build(P('license-plate', Object.assign({ screwTop: true }, ex)));
+    assert.strictEqual(r.meta.screwTop.count, 4, `5: four tabs with ${JSON.stringify(ex)}`); assert.strictEqual(edgeErrors(r.body), 0, `5: watertight with ${JSON.stringify(ex)}`);
+  });
+  // every other style keeps the generic #4 / #6 / #8 tabs
+  B.STYLE_KEYS.filter(k => k !== 'license-plate').forEach(k => ['#4', '#6', '#8'].forEach(sz => {
+    const st = B.build(P(k, { screwTop: true, topScrewSize: sz, plateScrew: 'insert' })).meta.screwTop;
+    assert.ok(st.count >= 6 && !st.plate && st.size === sz && st.sizes === B.TOP_SCREWS && st.pilotMm === B.TOP_SCREWS[sz].pilotMm && st.bossMm === B.DEFAULTS.tabBossMm, `5: ${k} ${sz}: generic tabs unchanged`);
+  }));
+  // a box style that is not the plate (edited narrower) cannot take the pattern: it says so
+  const narrow = B.build(P('license-plate', { screwTop: true, widthIn: 4.5 }));
+  assert.ok(!narrow.meta.screwTop && narrow.warnings.some(w => /plate hole pattern/.test(w)), '5: an outline too narrow for the pattern warns and leaves the tabs out');
+  console.log(`Body 5 ok: license plate: four tabs exactly on the 7 x 4.75 in pattern (${n} builds: 1/4-14 tap / M6 insert, 1-5.2 mm tops, 2.5-6 mm walls), >= 2 mm rim, clear of block / pocket / braces, 6.5 mm soundboard holes; other styles unchanged`);
 }
 
 console.log('\nALL BODY TESTS PASSED');

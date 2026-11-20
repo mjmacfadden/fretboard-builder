@@ -196,12 +196,19 @@
       label: 'Cigar-box style',
       values: { shape: 'box', lengthIn: 12.0, widthIn: 7.0, cornerRadiusIn: 0.5, depthIn: 3.0 }
     },
-    // A standard US license plate: 12" x 6" with 1/4" corners (fits the
-    // bed at full size: 304.8 mm + the 5 mm margin < 327.66 mm). The neck
-    // goes on one short end; the 12" axis is the body length.
+    // A standard US license plate is the top: a real 12" x 6" plate with 1/4"
+    // corners drops into the opening. The length / width / corner here are the
+    // PLATE's; the opening (the rim's inside face) is the plate plus
+    // fromOpening.clearanceMm per side (its corners 1/4" + that), and the
+    // outside grows by the wall: 311.8 x 159.4 mm at the 3 mm wall, which fits
+    // the H2C right-nozzle bed (303 x 318 mm usable) at 100%. The neck goes on
+    // one short end; the 12" axis is the body length. The default top is the
+    // plate itself: 1.0 mm (0.040" aluminium, the usual plate stock; older or
+    // thinner plates of 0.032" / 0.8 mm then sit 0.2 mm lower, never proud).
     'license-plate': {
       label: 'License plate',
-      values: { shape: 'box', lengthIn: 12.0, widthIn: 6.0, cornerRadiusIn: 0.25, depthIn: 2.5 }
+      fromOpening: { clearanceMm: 0.5 },
+      values: { shape: 'box', lengthIn: 12.0, widthIn: 6.0, cornerRadiusIn: 0.25, depthIn: 2.5, panelThicknessMm: 1.0 }
     },
     // Single-cutaway slab body: Mike's t-style-body-outline.svg (path
     // cls-1), uniformly scaled to 12.9" long (10.52" wide) at 100%. That is
@@ -233,6 +240,7 @@
     for (var i = 0; i < STYLE_KEYS.length; i++) {
       var v = STYLES[STYLE_KEYS[i]].values, ok = true;
       for (var k in v) {
+        if (STYLE_FIELDS.indexOf(k) < 0) continue;   // the outline only (a preset's top thickness is a default, not part of its shape)
         if (typeof v[k] === 'number' ? Math.abs(Number(p[k]) - v[k]) > 1e-9 : p[k] !== v[k]) { ok = false; break; }
       }
       if (ok) return STYLE_KEYS[i];
@@ -259,8 +267,11 @@
     var L = p.lengthIn * IN;
     if (p.shape === 'tstyle') return tstyleShape(p, L);
     if (p.shape === 'box') {
-      var hwb = p.widthIn * IN / 2;
-      var r = Math.max(0.5, Math.min(p.cornerRadiusIn * IN, hwb - 0.5, L / 2 - 0.5));
+      // sized from the opening (license plate: the plate's size): the outside is that plus openingGrowMm all round
+      var g = p.openingGrowMm > 0 ? p.openingGrowMm : 0;
+      L += 2 * g;
+      var hwb = p.widthIn * IN / 2 + g;
+      var r = Math.max(0.5, Math.min(p.cornerRadiusIn * IN + g, hwb - 0.5, L / 2 - 0.5));
       return { kind: 'box', L: L, hw: hwb, r: r };
     }
     var c1 = clamp(p.lowerPos, 0.05, 0.95) * L;
@@ -1266,6 +1277,9 @@
     var bedLimit = bedA - p.bedMarginMm, bedLimitB = bedB - p.bedMarginMm;
     // the longer side of the body lies along the longer side of the bed
     function fitFactor(sz) { return Math.min(bedLimit / Math.max(sz[0], sz[1]), bedLimitB / Math.min(sz[0], sz[1])); }
+    // a style sized from its opening (license plate): the rim's inside face is the given size plus the clearance
+    var fromOpening = STYLES[p.style] && STYLES[p.style].fromOpening && p.shape === 'box' ? STYLES[p.style].fromOpening : null;
+    p.openingGrowMm = fromOpening ? fromOpening.clearanceMm + p.wallMm : 0;
     var scale = 1, sh = shapeOf(p), pts = outlinePoints(sh), size = outlineSize(pts);
     var natural = size.slice();
     var pct = clamp(isFinite(+p.outlineScalePct) && +p.outlineScalePct > 0 ? +p.outlineScalePct : 100, 20, 150) / 100;

@@ -86,6 +86,7 @@
   // Style presets fill in the shape fields (see BodyBuilder.STYLES); the
   // fields stay editable and the menu keeps the chosen style (the outline
   // family). An unknown style falls back to the default.
+  var lastStyleT = null;   // the top thickness the last style filled in
   function applyStyle(key, quiet) {
     var st = B.STYLES[key];
     if (!st) { key = B.DEFAULTS.style; st = B.STYLES[key]; styleEl.value = key; }
@@ -95,6 +96,11 @@
       if (k === 'shape' || v[k] === undefined) return;
       $(k).value = String(v[k]);
     });
+    // the top thickness follows the style's default (the license plate's 1.0 mm plate vs 5.2 mm ply),
+    // unless it was typed in by hand (then it stays)
+    var tNew = v.panelThicknessMm !== undefined ? v.panelThicknessMm : B.DEFAULTS.panelThicknessMm, tEl = $('panelThicknessMm');
+    if (lastStyleT === null || Math.abs(parseFloat(tEl.value) - lastStyleT) < 1e-9) tEl.value = String(tNew);
+    lastStyleT = tNew;
     syncShapeRows();
     if (!quiet) schedule();
   }

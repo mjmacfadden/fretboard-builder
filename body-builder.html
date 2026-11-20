@@ -85,13 +85,13 @@
         <option value="small-dread">Small dreadnought style — 12.75″ × 10″</option>
         <option value="round">Round — 11.5″ circle</option>
         <option value="cigar-box">Cigar-box style — 12″ × 7″</option>
-        <option value="license-plate">License plate — 12″ × 6″, ¼″ corners, 2.5″ deep (full size)</option>
+        <option value="license-plate">License plate (fits a real 12 x 6 in plate) — the plate drops into the top, 2.5″ deep, 311.8 × 159.4 mm outside</option>
         <option value="t-style">T-Style — single cutaway traced from a drawing, 12.9″ × 10.52″ × 1.85″ (kept true size; pocket open on the cutaway side)</option>
       </select>
     </label>
 
     <label>
-      Body length <span class="hint">(scaled down to fit the bed if needed)</span>
+      Body length <span class="hint">(scaled down to fit the bed if needed; license plate: the plate's size, the body is 0.5 mm clearance + the wall bigger all round)</span>
       <span class="row"><input type="number" id="lengthIn" value="12.5" min="7" max="16" step="0.05"><span class="unit">in</span></span>
     </label>
 
@@ -332,8 +332,8 @@
         <span class="row"><input type="number" id="wallMm" value="3" min="2" max="12" step="0.5"><span class="unit">mm</span></span></label>
       <label>Back floor thickness
         <span class="row"><input type="number" id="floorMm" value="3" min="2" max="10" step="0.5"><span class="unit">mm</span></span></label>
-      <label>Top thickness <span class="hint">(1/4″ underlayment is about 5–5.2 mm; measure yours. ⅛″ ply = 3.175 mm)</span>
-        <span class="row"><input type="number" id="panelThicknessMm" value="5.2" min="1.5" max="8" step="0.025"><span class="unit">mm</span></span></label>
+      <label>Top thickness <span class="hint">(1/4″ underlayment is about 5–5.2 mm; measure yours. ⅛″ ply = 3.175 mm. License plate: the plate itself, 1.0 mm (0.040″ aluminium) by default)</span>
+        <span class="row"><input type="number" id="panelThicknessMm" value="5.2" min="0.5" max="8" step="0.025"><span class="unit">mm</span></span></label>
       <label>Shelf allowance <span class="hint">(shelf drop = top thickness + this; 0 = top dead flush with the rim)</span>
         <span class="row"><input type="number" id="shelfAllowanceMm" value="0.25" min="0" max="2" step="0.05"><span class="unit">mm</span></span></label>
       <label>Shelf width <span class="hint">(reach in from the wall; the glue surface is this less the top fit)</span>
