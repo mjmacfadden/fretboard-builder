@@ -462,7 +462,7 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
   assert.strictEqual(B.DEFAULTS.panelThicknessMm, 5.2, '2: default top thickness is 5.2 mm (1/4in underlayment)');
   const html = fs.readFileSync(path.join(__dirname, 'body-builder.html'), 'utf8');
   assert.ok(/id="panelThicknessMm" value="5\.2"/.test(html), '2: the input shows 5.2');
-  B.STYLE_KEYS.forEach(k => assert.strictEqual(B.styleParams(k).panelThicknessMm, 5.2, `2: ${k} preset uses 5.2`));
+  B.STYLE_KEYS.forEach(k => assert.strictEqual(B.styleParams(k).panelThicknessMm, k === 'license-plate' ? 1.0 : 5.2, `2: ${k} preset uses ${k === 'license-plate' ? '1.0 (the plate)' : '5.2'}`));
   let n = 0;
   B.STYLE_KEYS.forEach(k => [5.2, 3.175].forEach(t => [false, true].forEach(sw => {
     if (sw && k !== 'parlor' && k !== 't-style') return;
@@ -487,7 +487,7 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
     assert.ok(a5.hole.fitted && a3.hole.fitted, '2: perforated builds'); 
     approx(a5.hole.minWebMm, 2.6, 1e-9, '2: 5.2 mm ply: web 2.6'); approx(a3.hole.minWebMm, 1.6, 1e-9, '2: 3.175 mm ply: web 1.6');
     approx(a5.hole.minHoleMm, 0.32 * 5.2, 1e-9, '2: minimum hole a third of the ply'); approx(a3.hole.minHoleMm, 1.016, 1e-9, '2: ... 1.0 mm on 1/8in'); }
-  console.log(`Body 2 ok: top thickness default 5.2 mm everywhere; ${n} builds (6 styles x 5.2 / 3.175 mm, plus screw-top on the parlor and T-Style) watertight, support-free, no depth / tab / screw warnings; screw lengths keep their minimum bite; perforated defaults scale with the ply`);
+  console.log(`Body 2 ok: top thickness default 5.2 mm (license plate 1.0 mm, the plate itself); ${n} builds (6 styles x 5.2 / 3.175 mm, plus screw-top on the parlor and T-Style) watertight, support-free, no depth / tab / screw warnings; screw lengths keep their minimum bite; perforated defaults scale with the ply`);
 }
 
 // === Body Z: neck screw size (#10 default, #8) ===============================
@@ -756,18 +756,19 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
 
 // === Body N: the License Plate style =======================================
 {
-  const r = build('license-plate-false-plate'), m = r.meta;
-  approx(m.lengthMm, 12 * IN, 0.05, 'N: 12in long'); approx(m.widthMm, 6 * IN, 0.05, 'N: 6in wide');
+  const r = build('license-plate-false-plate', P('license-plate')), m = r.meta;
+  // sized from the opening: a real 12 x 6 in plate + 0.5 mm all round, + the 3 mm wall
+  approx(m.lengthMm, 12 * IN + 7, 0.01, 'N: 311.8 mm long outside'); approx(m.widthMm, 6 * IN + 7, 0.01, 'N: 159.4 mm wide outside');
   assert.ok(!m.scaled && m.outlineScale === 1 && m.fitsBed, 'N: full size, not scaled');
-  assert.ok(12 * IN + m.bedMarginMm <= m.bedMm + 1e-9 && m.bedLimitMm === m.bedMm - m.bedMarginMm, `N: 304.8 + ${m.bedMarginMm} mm margin within the ${m.bedMm.toFixed(2)} mm bed`);
+  assert.ok(m.lengthMm <= m.bedLimitMm + 1e-9 && m.widthMm <= Math.min(m.bedMm, m.bedWidthMm) - m.bedMarginMm + 1e-9, `N: ${m.lengthMm.toFixed(1)} x ${m.widthMm.toFixed(1)} within the bed less the ${m.bedMarginMm} mm margin`);
   approx(m.depthMm, 2.5 * IN, 1e-6, 'N: 2.5in deep by default');
   approx(m.pocket.lengthMm, 2.75 * IN, 1e-6, 'N: pocket 2.75in, true size'); approx(m.pocket.widthMm, 1.5 * IN + 2 * B.DEFAULTS.pocketFitMm, 1e-6, 'N: pocket 1.5in (+ fit)');
   approx(m.pocket.y1, m.L, 1e-6, 'N: neck on the short (top) end');
   assert.ok(m.fit && m.fit.blockSideClearMm > 40, `N: ${m.fit.blockSideClearMm.toFixed(1)} mm each side of the neck block`);
   // corners: 1/4in radius (the corner point is outside, 2 mm in along the diagonal is inside)
-  const hx = m.widthMm / 2, ri = 0.25 * IN, d = ri * (1 - Math.SQRT1_2);
-  assert.ok(!solid(r, hx - d + 0.4, 0 + d - 0.4, 1) && solid(r, hx - d - 0.4, d + 0.4, 1), 'N: quarter-inch rounded corners');
-  const ra = build('license-plate-true-plate'), fa = ra.meta.fit;
+  const hx = m.widthMm / 2, ri = 0.25 * IN + 3.5, d = ri * (1 - Math.SQRT1_2);
+  assert.ok(!solid(r, hx - d + 0.4, 0 + d - 0.4, 1) && solid(r, hx - d - 0.4, d + 0.4, 1), 'N: outside corners = the plate\'s 1/4in + clearance + wall');
+  const ra = build('license-plate-true-plate', P('license-plate', { accessPanel: true })), fa = ra.meta.fit;
   assert.ok(fa.access && fa.bracesDropped.length >= 1 && ra.warnings.some(w => /^Fit check:/.test(w) && /no wider than/.test(w)), 'N: access panel on: fit check warns and suggests options');
   const rl = B.build(P('license-plate', { accessPanel: true, bracePositions: '60, 68' }));
   assert.ok(rl.meta.braces && rl.meta.braces.count === 2 && !rl.warnings.some(w => /^Fit check:/.test(w)), 'N: braces moved off the ring: no fit warning');
@@ -1722,11 +1723,12 @@ function checkTabs(r, p, tag) {
   assert.ok(html.includes(PP.label) && /<select id="plateScrew">/.test(html), '5: the page names the pattern and offers the plate screw choice');
   assert.strictEqual(B.DEFAULTS.plateScrew, 'tap', '5: 1/4-14 plate screws by default');
   approx(B.PLATE_SCREWS.tap.pilotMm, 5.2, 1e-9, '5: 5.2 mm pilot for 1/4-14'); approx(B.PLATE_SCREWS.insert.pilotMm, 8.0, 1e-9, '5: 8.0 mm hole for an M6 insert');
-  const want = [[60.325, 63.5], [60.325, 241.3], [-60.325, 241.3], [-60.325, 63.5]];
+  const yc = (12 * IN + 7) / 2, want = [[60.325, yc - 88.9], [60.325, yc + 88.9], [-60.325, yc + 88.9], [-60.325, yc - 88.9]];
   let n = 0;
   [['tap', 5.2, 3], ['insert', 5.2, 3], ['tap', 1.0, 3], ['insert', 1.0, 3], ['tap', 5.2, 2.5], ['tap', 5.2, 6], ['tap', 3.175, 3]].forEach(([ps, t, wall]) => {
     const p = P('license-plate', { screwTop: true, plateScrew: ps, panelThicknessMm: t, wallMm: wall, topScrewCount: 12, topScrewSize: '#8' });
     const r = B.build(p), m = r.meta, st = m.screwTop, tag = `5: ${ps} ${t} mm top, ${wall} mm wall`;
+    want.forEach(w => { w[1] = m.L / 2 + Math.sign(w[1] - yc) * 88.9; });   // (centred on the opening; the outside grows with the wall)
     assert.ok(st && st.plate, `${tag}: plate tabs`);
     assert.strictEqual(st.count, 4, `${tag}: exactly four tabs (no generic ones, whatever the count / size settings)`);
     want.forEach(([x, y]) => assert.ok(st.screws.some(s => Math.abs(s.x - x) < 0.01 && Math.abs(s.y - y) < 0.01), `${tag}: a hole at (${x}, ${y}) to 0.01 mm`));
@@ -1761,10 +1763,42 @@ function checkTabs(r, p, tag) {
     const st = B.build(P(k, { screwTop: true, topScrewSize: sz, plateScrew: 'insert' })).meta.screwTop;
     assert.ok(st.count >= 6 && !st.plate && st.size === sz && st.sizes === B.TOP_SCREWS && st.pilotMm === B.TOP_SCREWS[sz].pilotMm && st.bossMm === B.DEFAULTS.tabBossMm, `5: ${k} ${sz}: generic tabs unchanged`);
   }));
-  // a box style that is not the plate (edited narrower) cannot take the pattern: it says so
-  const narrow = B.build(P('license-plate', { screwTop: true, widthIn: 4.5 }));
+  // a plate edited narrower cannot take the pattern: it says so
+  const narrow = B.build(P('license-plate', { screwTop: true, widthIn: 4.0 }));
   assert.ok(!narrow.meta.screwTop && narrow.warnings.some(w => /plate hole pattern/.test(w)), '5: an outline too narrow for the pattern warns and leaves the tabs out');
   console.log(`Body 5 ok: license plate: four tabs exactly on the 7 x 4.75 in pattern (${n} builds: 1/4-14 tap / M6 insert, 1-5.2 mm tops, 2.5-6 mm walls), >= 2 mm rim, clear of block / pocket / braces, 6.5 mm soundboard holes; other styles unchanged`);
+}
+
+// === Body 6: the license plate style takes a real 12 x 6 in plate ===========
+{
+  const lp = B.STYLES['license-plate'];
+  assert.ok(lp.fromOpening && lp.fromOpening.clearanceMm === 0.5, '6: sized from the opening, 0.5 mm clearance');
+  const r = B.build(B.styleParams('license-plate')), m = r.meta, o = m.opening;
+  approx(o.lengthMm, 304.8 + 1, 0.01, '6: opening 305.8 mm long'); approx(o.widthMm, 152.4 + 1, 0.01, '6: opening 153.4 mm wide');
+  approx(o.cornerMm, 6.35 + 0.5, 0.01, '6: opening corners 6.85 mm');
+  const op = m.topPanel.opening, xs = op.flat().map(q => q[0]), ys = op.flat().map(q => q[1]);
+  approx(Math.max(...xs) - Math.min(...xs), 153.4, 0.01, '6: the top opening polygon is 153.4 wide'); approx(Math.max(...ys) - Math.min(...ys), 305.8, 0.01, '6: ... and 305.8 long');
+  // the opening's corner: on the 6.85 mm arc (45 degrees into the corner)
+  const cx = 153.4 / 2 - 6.85, cy = 3 + 6.85, pt = [cx + 6.85 * Math.SQRT1_2, cy - 6.85 * Math.SQRT1_2];
+  const dmin = Math.min(...op.flat().map(q => Math.hypot(q[0] - pt[0], q[1] - pt[1])));
+  assert.ok(dmin < 0.1, `6: opening corner radius 6.85 mm (nearest outline point ${dmin.toFixed(3)} mm from the arc)`);
+  approx(m.lengthMm, 311.8, 0.01, '6: outside 311.8 mm'); approx(m.widthMm, 159.4, 0.01, '6: outside 159.4 mm');
+  // the H2C right nozzle (the default bed): fits at 100%, no scaling, with fit-the-bed on
+  assert.strictEqual(B.DEFAULTS.bedMm, 305); assert.strictEqual(B.DEFAULTS.bedWidthMm, 320);
+  assert.ok(B.DEFAULTS.fitBed && m.outlineScale === 1 && !m.scaled && m.fitsBed && m.lengthMm <= 318 && m.widthMm <= 303, `6: fits 318 x 303 at 100% (${m.lengthMm.toFixed(1)} x ${m.widthMm.toFixed(1)})`);
+  // thin plate top: 1.0 mm default (every other style 5.2), shelf drop = 1.0 + 0.25
+  assert.strictEqual(m.topPanel.thicknessMm, 1.0, '6: 1.0 mm plate by default');
+  approx(m.shelf.dropMm, 1.25, 1e-9, '6: shelf drop 1.25 mm');
+  B.STYLE_KEYS.filter(k => k !== 'license-plate').forEach(k => assert.strictEqual(B.build(B.styleParams(k)).meta.topPanel.thicknessMm, 5.2, `6: ${k} keeps 5.2 mm`));
+  assert.strictEqual(edgeErrors(r.body), 0, '6: watertight'); assert.strictEqual(outerShells(r.body), 1, '6: one piece');
+  // screw-on: the pattern centred on the opening, 1/4-14 through the 1 mm plate
+  const s = B.build(Object.assign(B.styleParams('license-plate'), { screwTop: true })).meta.screwTop;
+  [[60.325, -88.9], [60.325, 88.9], [-60.325, 88.9], [-60.325, -88.9]].forEach(([x, dy]) => assert.ok(s.screws.some(h => Math.abs(h.x - x) < 0.01 && Math.abs(h.y - (m.L / 2 + dy)) < 0.01), `6: hole at (${x}, ${dy}) from the opening's centre`));
+  assert.strictEqual(s.lengthIn, 0.625, '6: 5/8in screws through the 1 mm plate'); assert.ok(s.biteMm >= 12.7 && s.biteMm <= s.holeDepthMm - 1, `6: ${s.biteMm.toFixed(1)} mm of thread in the tab`);
+  // the plate covers the neck pocket's top: the notch a real plate needs (from its neck end to the pocket's inner end)
+  const notchDeep = (m.L - 3.5) - m.pocket.y0;
+  assert.ok(notchDeep > 60 && notchDeep < 70, `6: the plate needs a ${notchDeep.toFixed(1)} mm deep notch for the neck`);
+  console.log(`Body 6 ok: license plate: opening 305.8 x 153.4 mm (6.85 mm corners) for a real 12 x 6 in plate, outside 311.8 x 159.4 mm at 100% on the H2C bed, 1.0 mm plate top (others 5.2), pattern centred, 5/8in 1/4-14 screws`);
 }
 
 console.log('\nALL BODY TESTS PASSED');

@@ -146,7 +146,9 @@
     var m = result.meta, w = result.warnings.slice();
 
     $('size-out').textContent = fmtIn(m.lengthMm) + ' long × ' + fmtIn(m.widthMm) + ' wide × ' + fmtIn(m.depthMm) +
-      ' deep (' + m.lengthMm.toFixed(1) + ' × ' + m.widthMm.toFixed(1) + ' × ' + m.depthMm.toFixed(1) + ' mm)';
+      ' deep (' + m.lengthMm.toFixed(1) + ' × ' + m.widthMm.toFixed(1) + ' × ' + m.depthMm.toFixed(1) + ' mm)' +
+      (m.opening ? '; top opening ' + m.opening.lengthMm.toFixed(1) + ' × ' + m.opening.widthMm.toFixed(1) + ' mm, ' + m.opening.cornerMm.toFixed(2) + ' mm corners: a ' +
+        (m.opening.plateMm[0] / IN).toFixed(2) + '″ × ' + (m.opening.plateMm[1] / IN).toFixed(2) + '″ plate drops in with ' + m.opening.clearanceMm + ' mm all round' : '');
     var bedTxt = Math.abs(m.bedMm - m.bedWidthMm) < 0.01 ? fmtIn(m.bedMm) : m.bedMm.toFixed(0) + ' × ' + m.bedWidthMm.toFixed(0) + ' mm';
     $('bed-out').textContent = 'one piece, back face down; ' + (m.fitsBed
       ? 'fits the ' + bedTxt + ' bed with the ' + m.bedMarginMm + ' mm total margin (' + (m.bedMarginMm / 2) + ' mm a side; usable ' + m.bedLimitMm.toFixed(0) + ' × ' + m.bedLimitWidthMm.toFixed(0) + ' mm); ' + m.bedOrientation.note : 'does NOT fit the ' + bedTxt + ' bed') +

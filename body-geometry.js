@@ -2072,6 +2072,9 @@
 
     var meta = {
       style: p.style, shape: sh.kind, leftHanded: !!p.leftHanded, lengthMm: size[1], widthMm: size[0], depthMm: D, L: L,
+      // sized from the opening (license plate): the rim's inside face, i.e. the plate plus the clearance all round
+      opening: fromOpening ? { lengthMm: sh.L - 2 * p.wallMm, widthMm: 2 * (sh.hw - p.wallMm), cornerMm: sh.r - p.wallMm, clearanceMm: fromOpening.clearanceMm,
+        plateMm: [p.lengthIn * IN * scale, p.widthIn * IN * scale], plateCornerMm: p.cornerRadiusIn * IN * scale } : null,
       naturalLengthMm: natural[1], naturalWidthMm: natural[0], outlineScale: scale, scaled: Math.abs(scale - 1) > 1e-9,
       bedMm: bedA, bedWidthMm: bedB, bedMarginMm: p.bedMarginMm, bedLimitMm: bedLimit, bedLimitWidthMm: bedLimitB, fitsBed: fitsBed,
       bedOrientation: { lengthAlongMm: bedA, widthAlongMm: bedB, printerAxis: p.bedWidthMm > p.bedMm ? 'Y' : 'X', note: 'print with the body\'s length along the bed\'s ' + bedA.toFixed(0) + ' mm side (the longer one)' + (p.bedWidthMm > p.bedMm ? ' (the printer\'s front-to-back Y axis)' : '') },

@@ -255,16 +255,40 @@ the fretboard builder.
   The printed cover plate has the matching bevel, sits flush with the back
   and prints outer face down; four small screws (#2 / M2.5) go through it
   into the ring. Turn it off and the back is solid.
-- **License plate** style: the standard US plate outline, **12″ × 6″ with
-  ¼″ corners**, 2.5″ deep by default, at full size (304.8 mm + the 5 mm
-  margin is inside the 305 × 320 mm bed, so it is never scaled). The neck
-  goes on a short end and the 12″ axis is the body length. Inside it is
-  146.4 mm wide; the 54.4 mm solid neck block leaves 46 mm each side. With the
-  access panel on, its 93 mm ring leaves only 26.7 mm each side, too
+- **License plate** style (fits a real 12 x 6 in plate): **a real US plate
+  is the top**. The style is sized from its opening, not its outside: the
+  length / width / corner fields are the plate's (**12″ × 6″, ¼″ corners**,
+  304.8 × 152.4 mm), the top opening (the rim's inside face, where the plate
+  drops onto the shelf) is the plate plus **0.5 mm all round: 305.8 × 153.4
+  mm with 6.85 mm corners**, and the outside grows by the wall: **311.8 ×
+  159.4 mm** (9.85 mm corners) at the 3 mm wall, 2.5″ deep. That fits the
+  H2C right-nozzle bed (318 × 303 mm usable) at **100 %, never scaled**. The
+  default top is the plate itself, **1.0 mm** (0.040″ aluminium, the common
+  plate stock; a thinner 0.032″ / 0.8 mm plate just sits 0.2 mm lower, never
+  proud), so the shelf drops 1.25 mm; every other style keeps 5.2 mm. The
+  plate covers the top of the neck pocket: cut a 1.5″ (38.1 mm) wide, about
+  66 mm deep notch into its neck end (the soundboard export is the template).
+  The neck goes on a short end and the 12″ axis is the body length. Inside it
+  is 153.4 mm wide; the 54.4 mm solid neck block leaves 49.5 mm each side. With the
+  access panel on, its 93 mm ring leaves only 30.2 mm each side, too
   little for a ladder brace (about 33 mm), so the braces over the ring
   (22% and 41%) are left out and a **Fit check** warning lists the options:
-  an opening no wider than 62 mm, brace positions outside 10–56% of the
+  an opening no wider than 69 mm, brace positions outside 10–56% of the
   length, moving the opening, or no access panel.
+  - **Plate screws** (screw-on top on): *Standard US plate pattern: 7 in x
+    4.75 in, 1/4 in screws.* Exactly four tabs, no generic ones, with their
+    holes on the plate's own pattern centred on the opening (x = ±60.325,
+    y = middle ±88.9 mm). Each is a **20 mm boss** (the generic #4/#6/#8 tabs
+    and sizes stay for every other style). Default: **1/4-14 self-tapping
+    plate screws** straight into a **5.2 mm pilot** (70 % of the thread depth
+    engaged, the usual 60–75 % for PLA / PETG; 7.4 mm of plastic round it), at
+    least 12.7 mm (2 × D) of thread in the tab: 5/8″ screws through the 1 mm
+    plate, 17 mm pilot. Option: **M6 heat-set inserts** (8.0 mm hole, 12.7 mm
+    insert, 16 mm deep) with M6 screws, for a plate that comes off often.
+    The tail tabs hang over the first ladder brace with about 3 mm to spare;
+    the neck tabs are 23 mm clear of the neck block. The soundboard export
+    cuts 6.5 mm holes on the same pattern (and leaves out the engraved plate
+    slots, which would only repeat them).
 - **Styles**: parlor, small dreadnought style, round, cigar-box style, license plate and the
   **T-Style** single cutaway. Each style fills in its dimensions, which stay
   editable; the menu keeps the chosen style (an edited one downloads as
@@ -386,7 +410,8 @@ the fretboard builder.
     and a **100 mm calibration square** with the size label on its own
     magenta layer (turn it off before cutting). The License plate can add
     the four **plate bolt slots** as engrave marks (off by default): the
-    standard 7″ × 4¾″ pattern, ½″ × 0.28″ slots.
+    standard 7″ × 4¾″ pattern, ½″ × 0.28″ slots (with the screw-on top the
+    holes themselves are cut there instead).
 - **Downloads**: the body STL (already in print orientation), the cover
   plate STL (when the access panel is on), the soundboard (SVG / DXF /
   PDF, above) and the cover outline (with its screw holes) as 1:1 SVG or
