@@ -24,7 +24,7 @@
     'jackYPct', 'jackHeightMm', 'jackHoleMm', 'jackHexMm', 'jackHexDepthMm', 'jackFlangeMm', 'jackFlangeThickMm', 'jackBarrelMm', 'jackBarrelLenMm', 'jackFitMm', 'jackDetentMm'];
   // the cup's own sizes: while the holder is off they only redraw the cup
   var JACK_CUP_ONLY = ['jackHoleMm', 'jackHexMm', 'jackHexDepthMm', 'jackFlangeMm', 'jackFlangeThickMm', 'jackBarrelMm', 'jackBarrelLenMm', 'jackFitMm', 'jackDetentMm', 'jackNutSeat'];
-  var SELECT_FIELDS = ['pocketCorners', 'neckScrewMode', 'neckScrewSize', 'topScrewSize', 'topScrewHead', 'bracePositions', 'jackSide', 'jackNutSeat'];
+  var SELECT_FIELDS = ['pocketCorners', 'neckScrewMode', 'neckScrewSize', 'topScrewSize', 'topScrewHead', 'plateScrew', 'bracePositions', 'jackSide', 'jackNutSeat'];
   var CHECK_FIELDS = ['accessPanel', 'leftHanded', 'neckBlockRibs', 'ladderBraces', 'screwTop', 'pocketOpen', 'jackHolder'];
 
   // print beds, long side × short side, mm (Bambu H2C: bambulab.com/en/h2c/specs)
@@ -178,8 +178,16 @@
         (bm.segments.some(function (g) { return g.ends.indexOf('stops short') >= 0; }) ? '; split round the access ring / neck block' : '')
       : (p.ladderBraces ? 'left out (see the warning)' : 'off');
     var stp = m.screwTop;
-    $('screw-size-row').hidden = !p.screwTop;
-    $('topscrews-out').textContent = stp
+    var plateStyle = p.style === 'license-plate' && m.shape === 'box';
+    $('screw-size-row').hidden = !p.screwTop || plateStyle;
+    $('plate-screw-row').hidden = !p.screwTop || !plateStyle;
+    $('topscrews-out').textContent = stp && stp.plate
+      ? stp.plate.label + ': ' + stp.count + ' holes at x ±' + (stp.plate.pattern.acrossMm / 2).toFixed(3) + ', ' + (stp.plate.pattern.alongMm / 2).toFixed(1) + ' mm either side of the middle; ' +
+        (stp.plate.screw === 'insert' ? 'M6 heat-set inserts (' + stp.pilotMm + ' mm hole, ' + stp.holeDepthMm.toFixed(0) + ' mm deep for a ' + stp.insertLenMm + ' mm insert), M6 × ' + stp.lengthMm + ' mm screws'
+          : '1/4-14 × ' + stp.lengthIn + '″ self-tapping plate screws, ' + stp.pilotMm + ' mm pilot ' + stp.holeDepthMm.toFixed(0) + ' mm deep (' + stp.biteMm.toFixed(1) + ' mm of thread in the tab)') +
+        ' after the ' + stp.panelMm + ' mm top; ' + stp.bossMm + ' mm tabs (' + stp.tabDepthMm + ' mm deep, then a 45° underside, ' + (stp.plate.braceGapMm !== null ? stp.plate.braceGapMm.toFixed(1) + ' mm above the brace below' : 'nothing below') +
+        '); top ' + stp.clearanceMm + ' mm holes'
+      : stp
       ? stp.count + ' × ' + stp.size + ' × ' + stp.lengthIn + '″ ' + stp.head + ' head wood / plastic screws (' + stp.biteMm.toFixed(1) + ' mm into the tab after the ' + stp.panelMm + ' mm top) into ' + stp.bossMm.toFixed(1) + ' mm tabs under the shelf; ' +
         stp.pilotMm + ' mm pilot, ' + stp.holeDepthMm.toFixed(0) + ' mm deep; top panel ' + stp.clearanceMm + ' mm clearance holes, ' + stp.headMm + ' mm head ' + (stp.head === 'flat' ? 'countersink' : 'circle') + ' marked'
       : (p.screwTop ? 'left out (see the warning)' : 'off — the top is glued');

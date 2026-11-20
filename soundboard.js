@@ -523,7 +523,8 @@
     var screwHoles = screws.map(function (s) { return circ(s.x, s.y, sc.clearanceMm / 2, 40); });
     var screwHeads = screws.map(function (s) { return circ(s.x, s.y, sc.headMm / 2, 48); });
     var plate = [];
-    if (o.plateMarks) {
+    // (with plate screw tabs the holes are cut on the plate pattern itself, so the engraved slots would only repeat them)
+    if (o.plateMarks && !(sc && sc.plate)) {
       var yc = L / 2;
       [-1, 1].forEach(function (sx) { [-1, 1].forEach(function (sy) {
         plate.push({ x: sx * PLATE.spanAcrossMm / 2, y: yc + sy * PLATE.spanAlongMm / 2 });
@@ -729,7 +730,7 @@
       notch: { widthMm: 2 * notchHalf, nominalWidthMm: 2 * notchHalf - 2 * nf, drawnWidthMm: 2 * notchHalf - o.kerfMm, y0: notchY0, cornerRadiusMm: notchR },
       minBridgeMm: MIN_BRIDGE_MM, glueMarginMm: GLUE_MARGIN_MM,
       plate: plate.length ? { holes: plate, spec: PLATE } : null,
-      screws: sc ? { count: screws.length, size: sc.size, clearanceMm: sc.clearanceMm, headMm: sc.headMm, head: sc.head } : null,
+      screws: sc ? { count: screws.length, size: sc.size, clearanceMm: sc.clearanceMm, headMm: sc.headMm, head: sc.head, plate: sc.plate ? sc.plate.label : null } : null,
       style: meta.style, lengthMm: meta.lengthMm
     };
   }

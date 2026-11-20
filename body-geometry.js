@@ -117,6 +117,7 @@
     topScrewHead: 'pan',     // 'pan' (clearance hole + head circle marked) or 'flat' (countersunk)
     tabBossMm: 11.0,         // screw tab boss diameter: room to re-drill #4 -> #6 -> #8
     tabDepthMm: 12.0,        // full-size tab below the glue surface, before its 45-degree underside
+    plateScrew: 'tap',       // license-plate style, screw-on top: 'tap' (1/4-14 plate screws into a 5.2 mm pilot) or 'insert' (M6 heat-set inserts)
     jackHolder: false,       // Jack holder: a quarter-turn bayonet seat for a 1/4 in jack in the side wall + a separate printable cup (see jack.js)
     jackSide: 'treble',      // 'treble' (the cutaway side on the T-Style) or 'bass'
     jackYPct: 0,             // position along the body, % of the length from the tail; 0 = the widest point of that side
@@ -146,6 +147,25 @@
     '#6': { pilotMm: 2.8, clearanceMm: 3.8, panHeadMm: 6.9, flatHeadMm: 7.1, lengthIn: 0.5, minBiteMm: 8 },
     '#8': { pilotMm: 3.3, clearanceMm: 4.5, panHeadMm: 8.2, flatHeadMm: 8.4, lengthIn: 0.625, minBiteMm: 9 }
   };
+
+  // License plate as the top: a real US plate's four holes are on a 7" x 4-3/4"
+  // pattern (centre to centre; 7" along the plate's 12" length), about 1/4"
+  // (6.35 mm) slots, held by 1/4-14 self-tapping plate screws.
+  var PLATE_PATTERN = { alongMm: 7 * 25.4, acrossMm: 4.75 * 25.4, label: 'Standard US plate pattern: 7 in x 4.75 in, 1/4 in screws' };
+  // The four plate tabs: a 20 mm boss (a 1/4-14 pilot keeps (20 - 5.2) / 2 = 7.4 mm of plastic round it,
+  // more than twice the 3.175 mm screw radius; an M6 insert 6 mm).
+  //  tap:    1/4-14 thread-forming (type AB) plate screw straight into the plastic. Major 6.35 mm, minor about 4.7 mm;
+  //          a 5.2 mm pilot engages (6.35 - 5.2) / (6.35 - 4.7) = 70% of the thread depth, the usual 60-75% for
+  //          PLA / PETG bosses (more risks splitting the boss, less strips). At least 12.7 mm (2 x D) of thread in the tab.
+  //  insert: an M6 heat-set insert (common size: 8.0 mm hole, 12.7 mm long), then an M6 machine screw; the hole runs 3 mm
+  //          past the insert for the melt and the screw tip.
+  var PLATE_SCREWS = {
+    tap: { label: '1/4-14 plate screw (self-tapping)', pilotMm: 5.2, clearanceMm: 6.5, panHeadMm: 12.7, flatHeadMm: 12.7, minBiteMm: 12.7, holeExtraMm: 1.5,
+      lengthsIn: [0.5, 0.625, 0.75, 1, 1.25] },
+    insert: { label: 'M6 heat-set insert + M6 screw', pilotMm: 8.0, clearanceMm: 6.5, panHeadMm: 10.5, flatHeadMm: 12, minBiteMm: 9, insertLenMm: 12.7, holeExtraMm: 3,
+      lengthsMm: [10, 12, 16, 20, 25] }
+  };
+  var PLATE_BOSS_MM = 20;
 
   // Neck screws (wood screws through the back, into the neck heel): the shank
   // diameter, the clearance hole that lets it slide without binding, and the
@@ -1232,6 +1252,7 @@
     p.pocketOpen = !(p.pocketOpen === false || p.pocketOpen === 'false' || p.pocketOpen === 0);
     if (!TOP_SCREWS[p.topScrewSize]) p.topScrewSize = '#4';
     if (p.topScrewHead !== 'flat') p.topScrewHead = 'pan';
+    if (!PLATE_SCREWS[p.plateScrew]) p.plateScrew = 'tap';
     var warnings = [];
     if (!(p.wallMm >= WALL_MIN)) { warnings.push('Walls thinner than ' + WALL_MIN + ' mm are too weak; using ' + WALL_MIN + ' mm.'); p.wallMm = WALL_MIN; }
     if (!(p.floorMm >= FLOOR_MIN_MM)) { warnings.push('Back floor thinner than ' + FLOOR_MIN_MM + ' mm is too weak; using ' + FLOOR_MIN_MM + ' mm.'); p.floorMm = FLOOR_MIN_MM; }
@@ -1315,17 +1336,38 @@
     // ---- screw-on top: tab sizes (placed further down, once the braces are known)
     var tScrew = TOP_SCREWS[p.topScrewSize], tabR = clamp(p.tabBossMm, 8, 16) / 2;
     var tabC = tabR + 0.5;                 // hole centre in from the rim's inside face
+    var tabOn = p.screwTop;
+    // license plate: the plate is the top, so exactly four tabs on its hole pattern, centred on the outline
+    var plateTop = p.screwTop && p.style === 'license-plate' && sh.kind === 'box', plateXY = null, screwLabel = p.topScrewSize;
+    if (plateTop) {
+      tScrew = PLATE_SCREWS[p.plateScrew]; tabR = PLATE_BOSS_MM / 2; screwLabel = tScrew.label;
+      tabC = sh.hw - p.wallMm - PLATE_PATTERN.acrossMm / 2;
+      plateXY = [[1, -1], [1, 1], [-1, 1], [-1, -1]].map(function (q) { return [q[0] * PLATE_PATTERN.acrossMm / 2, L / 2 + q[1] * PLATE_PATTERN.alongMm / 2]; });
+      // the tabs must sit on the straight long sides (clear of the corners), the holes inside the cavity
+      if (tabC < 3 || L / 2 - PLATE_PATTERN.alongMm / 2 - tabR - TAB_FILLET_MM < p.wallMm + sh.r) {
+        warnings.push('The plate hole pattern (7″ × 4.75″) does not fit this outline (it needs a body at least ' + ((PLATE_PATTERN.acrossMm / 2 + 3 + p.wallMm) * 2 / IN).toFixed(2) + '″ wide and ' +
+          ((PLATE_PATTERN.alongMm / 2 + tabR + TAB_FILLET_MM + p.wallMm + sh.r) * 2 / IN).toFixed(2) + '″ long); the top screw tabs are left out.');
+        plateTop = false; tabOn = false;
+      }
+    }
     var tabOuterWall = Math.min(TAB_OUTER_WALL_MM, p.wallMm - 0.3);   // rim left outside every tab (a wall under 2.3 mm gets less)
     var tabEMm = Math.max(0.3, Math.min(1.5, p.wallMm - tabOuterWall));   // how far the pad runs into the wall
     var tabDepth = clamp(p.tabDepthMm, 6, 30), tabHole = tabDepth - 1;
     // screw length: through the top (t) and into the tab by at least minBite; standard lengths, never shorter than the table's
-    var topLenIn = Math.max(tScrew.lengthIn, [0.375, 0.5, 0.625, 0.75, 1, 1.25].filter(function (l) { return l * IN >= t + tScrew.minBiteMm - 1e-6; })[0] || 1.5);
-    var tabOn = p.screwTop;
+    var topLenIn = plateTop ? 0 : Math.max(tScrew.lengthIn, [0.375, 0.5, 0.625, 0.75, 1, 1.25].filter(function (l) { return l * IN >= t + tScrew.minBiteMm - 1e-6; })[0] || 1.5);
+    var topLenMm = null;
+    if (plateTop) {
+      // the shortest standard screw that bites minBite into the tab; the pilot runs holeExtra past its tip (or the insert's end)
+      if (tScrew.lengthsIn) { topLenIn = tScrew.lengthsIn.filter(function (l) { return l * IN >= t + tScrew.minBiteMm - 1e-6; })[0] || 1.5; topLenMm = topLenIn * IN; }
+      else { topLenMm = tScrew.lengthsMm.filter(function (l) { return l >= t + tScrew.minBiteMm - 1e-6; })[0] || 30; topLenIn = topLenMm / IN; }
+      var needHole = Math.ceil(Math.max(topLenMm - t, tScrew.insertLenMm || 0) + tScrew.holeExtraMm);
+      tabHole = Math.max(tabHole, needHole); tabDepth = tabHole + 1;
+    }
     if (tabOn && zShelf - tabDepth - tabC - tabR < p.floorMm + 2) {
       tabDepth = zShelf - tabC - tabR - p.floorMm - 2; tabHole = tabDepth - 1;
       if (tabHole < 6) { warnings.push('The body is too shallow for screw-on top tabs; glue the top instead.'); tabOn = false; }
     }
-    if (tabOn && topLenIn * IN - t > tabHole + 0.5) warnings.push('A ' + p.topScrewSize + ' × ' + topLenIn + '″ top screw (' + (topLenIn * IN - t).toFixed(1) + ' mm into the tab after the ' + t.toFixed(1) +
+    if (tabOn && topLenIn * IN - t > tabHole + 0.5) warnings.push('A ' + screwLabel + ' × ' + (topLenMm && !tScrew.lengthsIn ? topLenMm + ' mm' : topLenIn + '″') + ' top screw (' + (topLenIn * IN - t).toFixed(1) + ' mm into the tab after the ' + t.toFixed(1) +
       ' mm top) is longer than the ' + tabHole.toFixed(1) + ' mm pilot hole; use deeper tabs, a thinner top or a shorter screw.');
     if (t > 8) warnings.push('A ' + t.toFixed(1) + ' mm top leaves a recess ' + (t + al).toFixed(1) + ' mm deep above the shelf; check that the rim is still what you want.');
     var tabBottom = zShelf - tabDepth - Math.ceil((tabC + tabR - 0.2) / STEP) * STEP;
@@ -1668,6 +1710,9 @@
       var keep = [].concat(blockFoot, ties, ringEarly, jackFoot);
       braceSegs.concat(neckSegs).forEach(function (g) { keep = keep.concat(rect(g.x0 - 25, g.y - br, g.x1 + 25, g.y + br)); });
       var Kt = offset(union(keep), 2);
+      // plate tabs: their holes are fixed, and they hang high above the braces (checked in 3D below), so only the
+      // neck block, the access ring and the jack boss keep them out in plan
+      var Kp = plateTop ? offset(union([].concat(blockFoot, ringEarly, jackFoot)), 2) : null;
       // arc-length samples of the rim's inside face
       var cum = [0];
       for (var i = 1; i <= Imain.length; i++) { var u = Imain[i - 1], v = Imain[i % Imain.length]; cum.push(cum[i - 1] + Math.hypot(v[0] - u[0], v[1] - u[1])); }
@@ -1746,8 +1791,9 @@
         var tt = tabShape(sv, 0);
         if (areaMm2(diff(tt.reg, rimIn)) <= 0.0002 && tt.reg[0].every(function (q) { return rimIn.some(function (rp) { return ClipperLib.Clipper.PointInPolygon(q, rp) !== 0; }); })) t0 = tt;
         if (!t0) { delete padE[sv]; return null; }
-        if (areaMm2(inter(t0.reg, Kt)) > 0.01) return null;
-        if (areaMm2(diff(circle(t0.C[0], t0.C[1], tabR + 0.3, 32), I)) > 0.01) return null;
+        if (areaMm2(inter(t0.reg, plateTop ? Kp : Kt)) > 0.01) return null;
+        // (a plate tab on a thick wall can have its hole closer to the wall than the boss radius: then only the hole itself must be in the cavity)
+        if (areaMm2(diff(circle(t0.C[0], t0.C[1], plateTop ? Math.min(tabR + 0.3, Math.max(tScrew.pilotMm / 2 + 1, tabC - 0.2)) : tabR + 0.3, 32), I)) > 0.01) return null;
         // every level must sit on the rim wall or reach no further than one
         // step past the level below it (a tight curve can leave a thin pad
         // hanging over the cavity, which the 45-degree underside cannot carry)
@@ -1758,11 +1804,30 @@
         return t0;
       }
       var ringGrown = offset(diff(O, I), STEP - 0.05);
-      var nTab = Math.round(p.topScrewCount) > 0 ? Math.min(24, Math.round(p.topScrewCount)) : clamp(Math.round(per / 110), 6, 10);
+      if (plateTop) {
+        // exactly the four pattern positions: the arc position on the inside face straight out from each hole
+        var plateSv = plateXY.map(function (h) {
+          var best = null;
+          for (var j = 0; j < Imain.length; j++) {
+            var u = Imain[j], v = Imain[(j + 1) % Imain.length], dx = v[0] - u[0], dy = v[1] - u[1], l2 = dx * dx + dy * dy;
+            var f = l2 ? clamp(((h[0] - u[0]) * dx + (h[1] - u[1]) * dy) / l2, 0, 1) : 0, d = Math.hypot(u[0] + f * dx - h[0], u[1] + f * dy - h[1]);
+            if (!best || d < best.d) best = { d: d, sv: cum[j] + f * Math.sqrt(l2) };
+          }
+          return best.sv;
+        });
+        tabs = [];
+        plateSv.forEach(function (sv, i) {
+          if (okAt(sv)) tabs.push(sv);
+          else warnings.push('The plate screw tab at ' + (plateXY[i][0] > 0 ? 'x +' : 'x ') + plateXY[i][0].toFixed(1) + ', y ' + plateXY[i][1].toFixed(1) + ' mm is blocked (neck block, access ring or jack boss within 2 mm, or the rim too thin); it is left out.');
+        });
+        tabs.sort(function (m, n) { return m - n; });
+        plateSv = tabs.slice();
+      }
+      var nTab = plateTop ? 0 : Math.round(p.topScrewCount) > 0 ? Math.min(24, Math.round(p.topScrewCount)) : clamp(Math.round(per / 110), 6, 10);
       var stepS = 2, valid = [];
-      for (var sv = tabNudge; sv < per; sv += stepS) valid.push(okAt(sv) ? sv : null);
+      if (!plateTop) for (var sv = tabNudge; sv < per; sv += stepS) valid.push(okAt(sv) ? sv : null);
       var best = null;
-      for (var off = 0; off < per / nTab; off += per / nTab / 24) {
+      if (!plateTop) for (var off = 0; off < per / nTab; off += per / nTab / 24) {
         var pick = [], cost = 0;
         for (var k2 = 0; k2 < nTab; k2++) {
           var target = off + k2 * per / nTab, got = null;
@@ -1778,7 +1843,7 @@
         }
         if (!best || pick.length > best.pick.length || (pick.length === best.pick.length && cost < best.cost)) best = { pick: pick, cost: cost };
       }
-      tabs = best ? best.pick.sort(function (m, n) { return m - n; }) : [];
+      if (!plateTop) tabs = best ? best.pick.sort(function (m, n) { return m - n; }) : [];
       if (tabs.length < nTab) warnings.push('Only ' + tabs.length + ' of ' + nTab + ' top screw tabs fit round the rim (the neck block, braces and access ring are in the way).');
       // one shape per level: full size, then reaching 0.4 mm less far in
       // from the rim each step down (45 degrees); tabs are spaced apart,
@@ -1789,7 +1854,14 @@
         tabSv.forEach(function (sv) { regs = regs.concat(tabShape(sv, kk).reg); });
         tabShapes.push(regs);
       }
-      tabs = tabSv.map(function (sv) { var c = tabShape(sv, 0).C; return { s: sv, x: c[0], y: c[1] }; });
+      tabs = tabSv.map(function (sv) {
+        var c = tabShape(sv, 0).C;
+        if (plateTop) {   // the pattern's exact hole centre (the pad is built round it to within the outline's 1 micron grid)
+          var h = plateXY.reduce(function (a, q) { return Math.hypot(q[0] - c[0], q[1] - c[1]) < Math.hypot(a[0] - c[0], a[1] - c[1]) ? q : a; });
+          c = h;
+        }
+        return { s: sv, x: c[0], y: c[1] };
+      });
       // the tabs cross the rim's inside face and the shelf steps: split
       // all levels in one go, so the shared edges get the same points
       var allT = [].concat.apply([], tabShapes), m2 = mutualSplit(I, allT);
@@ -1843,6 +1915,24 @@
       var pil = [];
       tabs.forEach(function (tb) { pil = pil.concat(circle(tb.x, tb.y, tScrew.pilotMm / 2, 20)); });
       V_(zShelf - tabHole, D + 1, pil);
+    }
+    // plate tabs against the neck pocket, the neck block and the braces / neck ribs below them
+    var plateInfo = null;
+    if (plateTop && tabOn && tabs.length) {
+      var bbOf = function (pp) { var b = [Infinity, Infinity, -Infinity, -Infinity]; pp.forEach(function (q) { q.forEach(function (v) { b[0] = Math.min(b[0], v[0]); b[1] = Math.min(b[1], v[1]); b[2] = Math.max(b[2], v[0]); b[3] = Math.max(b[3], v[1]); }); }); return b; };
+      var boxGap = function (a, b) { var gx = Math.max(0, b[0] - a[2], a[0] - b[2]), gy = Math.max(0, b[1] - a[3], a[1] - b[3]); return Math.hypot(gx, gy); };
+      var pads = pathsToMm(tabShapes[0]), padBoxes = pads.map(function (pp) { return bbOf([pp]); });
+      var blockBox = bbOf(pathsToMm(blockFoot)), pocketBox = [-ph, yP0, ph, L];
+      var braceTop = p.floorMm + (profOn ? bH : 0), under = [];
+      braceSegs.concat(neckSegs).forEach(function (g) {
+        padBoxes.forEach(function (b) { if (g.y + br > b[1] && g.y - br < b[3] && g.x1 > b[0] && g.x0 < b[2]) under.push(g.y); });
+      });
+      plateInfo = { pattern: PLATE_PATTERN, label: PLATE_PATTERN.label, screw: p.plateScrew, holes: tabs.map(function (tb) { return { x: tb.x, y: tb.y }; }),
+        blockClearMm: Math.min.apply(null, padBoxes.map(function (b) { return boxGap(b, blockBox); })),
+        pocketClearMm: Math.min.apply(null, padBoxes.map(function (b) { return boxGap(b, pocketBox); })),
+        holeToPocketMm: Math.min.apply(null, tabs.map(function (tb) { return Math.max(0, Math.abs(tb.x) - ph); })),
+        bracesUnder: under, braceGapMm: under.length ? tabBottom - braceTop : null, tabBottomZ: tabBottom, braceTopZ: braceTop };
+      if (under.length && plateInfo.braceGapMm < 1) warnings.push('A plate screw tab comes within ' + plateInfo.braceGapMm.toFixed(1) + ' mm of the brace under it; lower the braces or move them (brace positions).');
     }
     if (jk) jk.notes.forEach(function (n) { warnings.push(n); });
     // ---- jack holder, part 3: the boss and the seat
@@ -1992,11 +2082,12 @@
       braces: bOn && braceSegs.length ? { count: braceYs.length, positionsMm: braceYs, positionsPct: braceYs.map(function (y) { return 100 * y / L; }),
         widthMm: bw, heightMm: bH, endHeightMm: bEnd, crownRadiusMm: br, stepMm: bs, profile: 'parabolic, rounded crown',
         segments: braceSegs.map(function (g) { return { y: g.y, x0: g.x0, x1: g.x1, ends: [g.rim0 ? 'rim' : 'stops short', g.rim1 ? 'rim' : 'stops short'] }; }) } : null,
-      screwTop: tabOn && tabs.length ? { count: tabs.length, screws: tabs.map(function (tb) { return { x: tb.x, y: tb.y }; }), size: p.topScrewSize, head: p.topScrewHead,
-        pilotMm: tScrew.pilotMm, clearanceMm: tScrew.clearanceMm, headMm: p.topScrewHead === 'flat' ? tScrew.flatHeadMm : tScrew.panHeadMm,
+      screwTop: tabOn && tabs.length ? { count: tabs.length, screws: tabs.map(function (tb) { return { x: tb.x, y: tb.y }; }), size: plateTop ? screwLabel : p.topScrewSize, head: plateTop ? (p.plateScrew === 'insert' ? 'button' : 'hex washer') : p.topScrewHead,
+        plate: plateInfo, lengthMm: topLenMm, insertLenMm: plateTop ? tScrew.insertLenMm || null : null,
+        pilotMm: tScrew.pilotMm, clearanceMm: tScrew.clearanceMm, headMm: plateTop ? tScrew.panHeadMm : p.topScrewHead === 'flat' ? tScrew.flatHeadMm : tScrew.panHeadMm,
         lengthIn: topLenIn, biteMm: topLenIn * IN - t, minBiteMm: tScrew.minBiteMm, panelMm: t, bossMm: 2 * tabR, holeCentreInMm: tabC, holeDepthMm: tabHole, tabDepthMm: tabDepth, tabBottomZ: tabBottom,
         padsMm: tabShapes.length ? pathsToMm(tabShapes[0]) : [], outerMm: pathsToMm(O), minRimMm: tabOuterWall,
-        sizes: TOP_SCREWS } : null,
+        sizes: plateTop ? PLATE_SCREWS : TOP_SCREWS } : null,
       neckScrews: { holes: holes.map(function (h) { return { x: h[0], y: h[1] }; }), holeMm: neckHoleMm, size: neckSizeLabel, selectedSize: nsz, shankMm: nsd.shankMm, standardHoleMm: nsd.holeMm, wells: wells,
         wellTopZ: wells ? zWell : null, wellDiameterMm: p.wellDiameterMm, stack: stackMm, lengthMm: screwMm, lengthIn: screwIn,
         note: wells ? 'Washers or ferrules sit at the top of each well, ' + p.wellFloorMm + ' mm of block under the pocket floor.'
@@ -2125,7 +2216,7 @@
 
 
   var api = { buildOnce: buildOnce,
-    IN: IN, DEFAULTS: DEFAULTS, TOP_SCREWS: TOP_SCREWS, NECK_SCREWS: NECK_SCREWS, STYLES: STYLES, STYLE_KEYS: STYLE_KEYS, STYLE_FIELDS: STYLE_FIELDS,
+    IN: IN, DEFAULTS: DEFAULTS, TOP_SCREWS: TOP_SCREWS, PLATE_SCREWS: PLATE_SCREWS, PLATE_PATTERN: PLATE_PATTERN, PLATE_BOSS_MM: PLATE_BOSS_MM, NECK_SCREWS: NECK_SCREWS, STYLES: STYLES, STYLE_KEYS: STYLE_KEYS, STYLE_FIELDS: STYLE_FIELDS,
     BLOCK_WALL_MM: BLOCK_WALL_MM, TAB_FILLET_MM: TAB_FILLET_MM, TAB_OUTER_WALL_MM: TAB_OUTER_WALL_MM, STEP_MM: STEP, WALL_MIN_MM: WALL_MIN, FLOOR_MIN_MM: FLOOR_MIN_MM, OUTLINE_KEYS: OUTLINE_KEYS,
     styleParams: styleParams, matchStyle: matchStyle, withDefaults: withDefaults,
     shapeOf: shapeOf, halfWidth: halfWidth, outlinePoints: outlinePoints, tstyleProportions: tstyleProportions, flipZ: flipZ,
