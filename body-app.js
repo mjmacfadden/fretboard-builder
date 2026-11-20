@@ -264,7 +264,7 @@
     result.sb = sb; result.topTris = null;
     $('sb-svg').innerHTML = SBL.svg(sb, sbTitle()).replace(/^<\?xml[^>]*>\s*/, '');
     $('sb-size-out').textContent = sb.sizeMm[1].toFixed(1) + ' × ' + sb.sizeMm[0].toFixed(1) + ' mm finished (' + (sb.sizeMm[1] / IN).toFixed(2) + '″ × ' + (sb.sizeMm[0] / IN).toFixed(2) +
-      '″), ' + p.panelThicknessMm + ' mm ply; files at 1:1 in millimetres (SVG width/height in mm, viewBox in mm)' + (sb.screws ? '; ' + sb.screws.count + ' × ' + sb.screws.size + ' screw holes (' + sb.screws.clearanceMm + ' mm, head ' + sb.screws.headMm + ' mm engraved)' : '') +
+      '″), ' + result.meta.topPanel.thicknessMm + ' mm ply; files at 1:1 in millimetres (SVG width/height in mm, viewBox in mm)' + (sb.screws ? '; ' + sb.screws.count + ' × ' + sb.screws.size + ' screw holes (' + sb.screws.clearanceMm + ' mm, head ' + sb.screws.headMm + ' mm engraved)' : '') +
       (sb.plate ? '; plate bolt slots engraved at 7″ × 4¾″ (½″ × 0.28″ slots)' : '');
     $('sb-kerf-out').textContent = 'kerf ' + sb.kerfMm.toFixed(2) + ' mm, press fit ' + (sb.pressFitMm >= 0 ? '+' : '') + sb.pressFitMm.toFixed(2) + ' mm per side: the outer cut runs ' +
       (sb.kerfMm / 2 + sb.pressFitMm).toFixed(3) + ' mm outside the rim line (kerf/2 + press fit); inner cuts ' + (sb.kerfMm / 2).toFixed(3) + ' mm inside (kerf/2). Neck notch: ' +
