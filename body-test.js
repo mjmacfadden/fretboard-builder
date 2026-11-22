@@ -1801,4 +1801,73 @@ function checkTabs(r, p, tag) {
   console.log(`Body 6 ok: license plate: opening 305.8 x 153.4 mm (6.85 mm corners) for a real 12 x 6 in plate, outside 311.8 x 159.4 mm at 100% on the H2C bed, 1.0 mm plate top (others 5.2), pattern centred, 5/8in 1/4-14 screws`);
 }
 
+// === Body 7: optional Tailpiece ============================================
+{
+  assert.strictEqual(B.DEFAULTS.tailpiece, false, '7: off by default');
+  assert.strictEqual(B.DEFAULTS.tailpieceStrings, 3, '7: 3 strings by default');
+  const off = B.build(P('parlor')), plain = B.build(P('parlor', { tailpiece: false }));
+  assert.ok(off.body.length === plain.body.length && off.body.every((v, i) => v === plain.body[i]), '7: off leaves the mesh unchanged');
+  assert.strictEqual(off.meta.tailpiece.on, false, '7: parlor reports off');
+
+  // nut spacing must match the fretboard formula on a 1.5 in nut
+  function nutXs(n) {
+    const wn = 1.5 * 25.4, margin = Math.max(3.2, wn * 0.09), spread = wn - margin * 2;
+    const xs = [];
+    for (let i = 0; i < n; i++) xs.push(n === 1 ? 0 : -spread / 2 + (spread * i) / (n - 1));
+    if (n === 3) { const s3 = Math.min(12.7, spread / 2); return [-s3, 0, s3]; }
+    return xs;
+  }
+  [3, 4].forEach(n => {
+    const got = B.stringXs(n, B.NUT_WIDTH_MM);
+    const want = nutXs(n);
+    assert.strictEqual(got.length, n, `7: ${n} string count`);
+    want.forEach((x, i) => approx(got[i], x, 1e-9, `7: ${n}-string x[${i}] matches the nut`));
+  });
+  approx(B.stringXs(3)[2] - B.stringXs(3)[1], 12.7, 1e-9, '7: 3-string spacing is 1/2 in');
+
+  let n = 0;
+  [3, 4].forEach(ns => {
+    const r = B.build(P('parlor', { tailpiece: true, tailpieceStrings: ns })), t = r.meta.tailpiece;
+    n++;
+    assert.ok(t.on && t.strings === ns, `7: parlor ${ns} on`);
+    assert.strictEqual(edgeErrors(r.body), 0, `7: parlor ${ns} watertight`);
+    assert.strictEqual(outerShells(r.body), 1, `7: parlor ${ns} one piece`);
+    approx(t.holeMm, 3.175, 1e-9, '7: hole diameter from the printed plate');
+    approx(t.holeGapMm, 1.0, 1e-9, '7: 1 mm gap above the soundboard');
+    assert.ok(t.holeBottomZ > t.topSurfaceZ + 0.99, `7: ${ns} hole bottom clear of the soundboard (${(t.holeBottomZ - t.topSurfaceZ).toFixed(3)} mm)`);
+    const want = nutXs(ns);
+    assert.strictEqual(t.holes.length, ns, `7: ${ns} holes`);
+    t.holes.forEach((h, i) => {
+      approx(h.x, want[i], 1e-9, `7: ${ns} hole ${i} on the nut spacing`);
+      // mid-block, on the hole axis: empty; 0.4 mm below the hole: solid (the gap)
+      assert.ok(!solid(r, h.x, t.blockDepthMm / 2, t.holeZ), `7: ${ns} hole ${i} is open through the block`);
+      assert.ok(solid(r, h.x, t.blockDepthMm / 2, t.topSurfaceZ + t.holeGapMm / 2), `7: ${ns} gap under hole ${i} is solid`);
+    });
+    const st = t.strap;
+    assert.ok(st && st.pilotMm > 0 && st.bossMm > st.pilotMm, '7: strap boss and pilot');
+    t.holes.forEach((h, i) => {
+      const d = Math.hypot(h.x - st.x, 0, t.holeZ - st.z);
+      const need = t.holeMm / 2 + st.pilotMm / 2 + 1;
+      assert.ok(d > need, `7: ${ns} strap boss clear of hole ${i} (${d.toFixed(2)} mm, need ${need.toFixed(2)})`);
+    });
+    assert.ok(!solid(r, 0, st.depthMm / 2, st.z), `7: ${ns} strap pilot is open`);
+    assert.ok(solid(r, st.bossMm / 2 + 2, st.depthMm / 2, st.z), `7: ${ns} solid around the strap pilot`);
+    assert.ok(solid(r, 8, t.blockDepthMm / 2, (r.meta.floorMm + r.meta.shelf.zTop) / 2), `7: ${ns} tail block is solid`);
+    // the raised block exists above the soundboard, beside the holes
+    assert.ok(solid(r, Math.max(...want.map(x => Math.abs(x))) + t.holeMm / 2 + 3, t.blockDepthMm / 2, t.zTop - 0.5), `7: ${ns} raised block beside the holes`);
+  });
+  // other styles, 3-string (the default): on works, off is unchanged
+  B.STYLE_KEYS.forEach(k => {
+    const a = B.build(P(k)), b = B.build(P(k, { tailpiece: false }));
+    assert.ok(a.body.length === b.body.length && a.body.every((v, i) => v === b.body[i]), `7: ${k} off is unchanged`);
+    if (k === 'parlor') return;
+    const r = B.build(P(k, { tailpiece: true }));
+    n++;
+    assert.ok(r.meta.tailpiece.on, `7: ${k} on`);
+    assert.strictEqual(edgeErrors(r.body), 0, `7: ${k} watertight`);
+    assert.ok(r.meta.tailpiece.holeBottomZ > r.meta.tailpiece.topSurfaceZ + 0.99, `7: ${k} holes clear the soundboard`);
+  });
+  console.log(`Body 7 ok: Tailpiece off by default and unchanged; 3 / 4 string spacing matches the 1.5 in nut; 3.175 mm holes sit 1 mm above the soundboard; strap boss clear of the holes; ${n} on-builds watertight`);
+}
+
 console.log('\nALL BODY TESTS PASSED');

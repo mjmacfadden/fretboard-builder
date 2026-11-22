@@ -176,6 +176,19 @@
       Back access panel <span class="hint">(opening in the back with a flush cover plate)</span>
     </label>
 
+    <label class="check">
+      <input type="checkbox" id="tailpiece">
+      Tailpiece <span class="hint">(a solid tail block rises above the soundboard; strings go straight through plain round holes on the nut spacing, and a strap-button boss sits on the tail end, below the holes. Off by default, so existing prints stay the same)</span>
+    </label>
+    <label id="tailpiece-rows" hidden>
+      Strings
+      <select id="tailpieceStrings">
+        <option value="3" selected>3 (default)</option>
+        <option value="4">4</option>
+      </select>
+      <span class="hint">(hole spacing matches the 1.5″ nut exactly: on 3 strings the outer holes are ½″ each side of the centre; on 4 they are even across the same nut margins. Parallel, not fanned)</span>
+    </label>
+
     <h3>Soundboard (the laser-cut top)</h3>
     <label>
       Sound hole
@@ -561,6 +574,7 @@
       <div><span class="k">Fit check</span><span class="v" id="fit-out">—</span></div>
       <div><span class="k">Back access panel</span><span class="v" id="access-out">—</span></div>
       <div><span class="k">Jack holder</span><span class="v" id="jack-out">off (turn it on in the Jack holder tab)</span></div>
+      <div><span class="k">Tailpiece</span><span class="v" id="tailpiece-out">off</span></div>
       <div><span class="k">Overhangs</span><span class="v" id="overhang-out">—</span></div>
     </div>
     </div>

@@ -412,6 +412,18 @@ the fretboard builder.
     the four **plate bolt slots** as engrave marks (off by default): the
     standard 7″ × 4¾″ pattern, ½″ × 0.28″ slots (with the screw-on top the
     holes themselves are cut there instead).
+- **Tailpiece** (off by default on every style): a solid tail block, printed
+  as part of the body, that rises above the soundboard at the tail. Strings
+  go straight through plain round 3.175 mm (⅛″) holes — the size from a
+  working printed tailpiece plate — sitting 1 mm above the soundboard, on
+  the fretboard nut's spacing (a 1.5″ neck: ½″ either side of the centre
+  on 3 strings, the default; 4 strings use even spacing across the same
+  nut margins). The block is 18 mm deep and filleted 10 mm into the side
+  walls so string pull does not flex it forward. A 12.7 mm solid boss on
+  the tail end face, on the centreline and below the string holes, takes
+  a screw-in metal strap button (3.81 mm pilot, 12 mm deep). The top of
+  each hole is a short bridge when printed floor-down.
+
 - **Downloads**: the body STL (already in print orientation), the cover
   plate STL (when the access panel is on), the soundboard (SVG / DXF /
   PDF, above) and the cover outline (with its screw holes) as 1:1 SVG or

@@ -24,8 +24,8 @@
     'jackYPct', 'jackHeightMm', 'jackHoleMm', 'jackHexMm', 'jackHexDepthMm', 'jackFlangeMm', 'jackFlangeThickMm', 'jackBarrelMm', 'jackBarrelLenMm', 'jackFitMm', 'jackDetentMm'];
   // the cup's own sizes: while the holder is off they only redraw the cup
   var JACK_CUP_ONLY = ['jackHoleMm', 'jackHexMm', 'jackHexDepthMm', 'jackFlangeMm', 'jackFlangeThickMm', 'jackBarrelMm', 'jackBarrelLenMm', 'jackFitMm', 'jackDetentMm', 'jackNutSeat'];
-  var SELECT_FIELDS = ['pocketCorners', 'neckScrewMode', 'neckScrewSize', 'topScrewSize', 'topScrewHead', 'plateScrew', 'bracePositions', 'jackSide', 'jackNutSeat'];
-  var CHECK_FIELDS = ['accessPanel', 'leftHanded', 'neckBlockRibs', 'ladderBraces', 'screwTop', 'pocketOpen', 'jackHolder'];
+  var SELECT_FIELDS = ['pocketCorners', 'neckScrewMode', 'neckScrewSize', 'topScrewSize', 'topScrewHead', 'plateScrew', 'bracePositions', 'jackSide', 'jackNutSeat', 'tailpieceStrings'];
+  var CHECK_FIELDS = ['accessPanel', 'leftHanded', 'neckBlockRibs', 'ladderBraces', 'screwTop', 'pocketOpen', 'jackHolder', 'tailpiece'];
 
   // print beds, long side × short side, mm (Bambu H2C: bambulab.com/en/h2c/specs)
   var BED_MARGIN = { 'h2c-right': 2, 'h2c-left': 2, 'h2c-both': 2, 'in129': 5 };
@@ -212,6 +212,15 @@
     $('jack-out').textContent = !jm || !jm.on ? (jm && jm.reason ? 'left out: ' + jm.reason : 'off (turn it on in the Jack holder tab)')
       : (jm.side === 'bass' ? 'bass' : 'treble') + ' side, ' + jm.yMm.toFixed(0) + ' mm from the tail (' + jm.yPct.toFixed(0) + '%)' + (jm.autoPosition ? ', the widest point' : '') + ', hole centre ' + jm.holeCentreZ.toFixed(1) + ' mm up; flat ' +
         jm.flatWidthMm.toFixed(1) + ' mm wide; boss ' + jm.boss.widthMm.toFixed(1) + ' mm wide, ' + jm.boss.depthMm + ' mm deep';
+    var tpm = m.tailpiece;
+    $('tailpiece-rows').hidden = !p.tailpiece;
+    $('tailpiece-out').textContent = !tpm || !tpm.on
+      ? (p.tailpiece ? 'left out (see the warning)' : 'off')
+      : tpm.strings + ' strings, ' + tpm.holeMm + ' mm holes at ' + tpm.spacingMm.toFixed(2) + ' mm centres (' +
+        tpm.holeGapMm.toFixed(1) + ' mm above the soundboard, ' + tpm.heightAboveSoundboardMm.toFixed(2) +
+        ' mm block above the top), ' + tpm.blockDepthMm + ' mm tail block filleted ' + tpm.filletMm +
+        ' mm into the walls; strap-button boss ' + tpm.strap.bossMm + ' mm with a ' + tpm.strap.pilotMm +
+        ' mm pilot ' + tpm.strap.depthMm + ' mm deep, on the tail end below the holes';
     var warnEl = $('warnings');
     warnEl.hidden = !w.length;
     warnEl.textContent = w.join(' ');

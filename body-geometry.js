@@ -53,6 +53,35 @@
   var FLOOR_MIN = 15;    // mm of printed block kept under the neck pocket floor
   var WALL_MIN = 2.0;    // thinnest rim wall (five 0.4 mm perimeters)
   var FLOOR_MIN_MM = 2.0; // thinnest back floor
+  // Optional tailpiece. Hole diameter and the strap-boss sizes come from a
+  // working printed tailpiece plate (57.15 x 43.42 x 3.175 mm, three 3.175 mm
+  // holes at 12.7 mm centres, and a 12.7 mm post with a 3.81 mm pilot).
+  var NUT_WIDTH_MM = 1.5 * IN;     // 38.1 mm: the 1.5 in neck
+  var TAIL_HOLE_MM = 3.175;        // 1/8 in, plain round string holes
+  var TAIL_HOLE_GAP_MM = 1.0;      // soundboard top to the bottom of the holes
+  var TAIL_HOLE_COVER_MM = 2.5;    // plastic above the holes
+  var TAIL_BLOCK_MM = 18;          // solid block depth from the tail tip
+  var TAIL_FILLET_MM = 10;         // gusset radius into the side walls
+  var TAIL_STRAP_BOSS_MM = 12.7;   // 1/2 in, the printed post's outside diameter
+  var TAIL_STRAP_PILOT_MM = 3.81;  // the printed post's through hole (0.150 in)
+  var TAIL_STRAP_DEPTH_MM = 12;    // pilot depth from the tail end, short of the inner face
+
+  // String x positions: the fretboard nut's spacing, on a 1.5 in nut.
+  // 3-string: centre on the centreline, the outer two 1/2 in away (clamped
+  // on a very narrow nut). 4-string: even spacing inside the nut's margins.
+  function stringXs(nStr, nutWidthMm) {
+    var n = nStr === 4 ? 4 : 3;
+    var wn = nutWidthMm > 0 ? nutWidthMm : NUT_WIDTH_MM;
+    var margin = Math.max(3.2, wn * 0.09);
+    var spread = wn - margin * 2;
+    var xs = [], i;
+    for (i = 0; i < n; i++) xs.push(n === 1 ? 0 : -spread / 2 + (spread * i) / (n - 1));
+    if (n === 3) {
+      var s3 = Math.min(12.7, spread / 2);
+      xs = [-s3, 0, s3];
+    }
+    return xs;
+  }
 
   // Every user-adjustable value with its default. Big dimensions are in
   // inches (like the fretboard builder), fine clearances in millimetres.
@@ -132,6 +161,8 @@
     jackFitMm: 0.2,          // radial clearance, barrel in the seat
     jackDetentMm: 0.65,      // detent bump height in the seat (0 = none)
     jackNutSeat: 'flat',     // 'flat' (13 mm bridge under the nut) or 'cone' (45 degree seat, longer cup, no bridge)
+    tailpiece: false,        // solid tail block that rises above the soundboard, with string holes and a strap-button boss
+    tailpieceStrings: 3,     // 3 or 4; hole spacing matches the fretboard nut on a 1.5 in neck
     bedMm: 305,              // the print bed: Bambu H2C, RIGHT nozzle, 305 x 320 mm (bambulab.com/en/h2c/specs): X, across the printer
     bedWidthMm: 320,         // ... and Y, front to back (0 = a square bed of bedMm). The body's long side always lies along the longer one
     bedMarginMm: 2.0,        // TOTAL margin per axis: the body must be this much shorter / narrower than the bed (2 mm = 1 mm each side; the H2C presets use 2, the 12.9 in square preset 5)
@@ -1258,6 +1289,8 @@
     p.ladderBraces = !(p.ladderBraces === false || p.ladderBraces === 'false' || p.ladderBraces === 0);
     p.screwTop = bool(p.screwTop);
     p.jackHolder = bool(p.jackHolder);
+    p.tailpiece = bool(p.tailpiece);
+    p.tailpieceStrings = (p.tailpieceStrings === 4 || p.tailpieceStrings === '4') ? 4 : 3;
     if (p.jackSide !== 'bass') p.jackSide = 'treble';
     if (p.jackNutSeat !== 'cone') p.jackNutSeat = 'flat';
     p.pocketOpen = !(p.pocketOpen === false || p.pocketOpen === 'false' || p.pocketOpen === 0);
@@ -1315,6 +1348,16 @@
     var zShelf = D - t - al;           // glue surface of the shelf
     var zTaper0 = zShelf - lip - sw;   // where the 45-degree taper meets the wall
     var zF = topSurf - pocketDepth;    // pocket floor
+
+    // ---- optional tailpiece (sizes; the footprint is built once I exists)
+    var tpOn = p.tailpiece, tpN = p.tailpieceStrings, tpXs = stringXs(tpN, NUT_WIDTH_MM);
+    var tpHoleR = TAIL_HOLE_MM / 2, tpGap = TAIL_HOLE_GAP_MM, tpCover = TAIL_HOLE_COVER_MM;
+    var yFace = TAIL_BLOCK_MM, tpFillet = TAIL_FILLET_MM;
+    var zHole = topSurf + tpGap + tpHoleR;
+    var zTail = zHole + tpHoleR + tpCover;   // top of the raised block
+    var tpStrapR = TAIL_STRAP_BOSS_MM / 2, tpPilotR = TAIL_STRAP_PILOT_MM / 2;
+    var zStrap = clamp((p.floorMm + Math.min(zShelf, topSurf + tpGap - 3)) / 2,
+      p.floorMm + tpPilotR + 2, topSurf + tpGap - 2 - tpHoleR);
 
     // ---- neck pocket and block (true size, never scaled)
     var ph = p.pocketWidthIn * IN / 2 + p.pocketFitMm, pl = p.pocketLengthIn * IN;
@@ -1415,7 +1458,9 @@
         var nB = Math.max(0, Math.min(8, Math.round(p.braceCount))), yb0 = 0.12 * L, yb1 = yS0 - 12 - br;
         for (var iB = 0; iB < nB; iB++) braceYs.push(yb0 + (iB + 0.5) * (yb1 - yb0) / nB);
       }
-      braceYs = braceYs.filter(function (y) { return y - br > p.wallMm + 5 && y + br < yS0 - 3; });
+      var yBraceMin = p.wallMm + 5;
+      if (tpOn) yBraceMin = Math.max(yBraceMin, yFace + tpFillet + 3);
+      braceYs = braceYs.filter(function (y) { return y - br > yBraceMin && y + br < yS0 - 3; });
       braceYs.forEach(function (y) { bTiers.forEach(function (t) { SY.push(y - t.hw, y + t.hw); }); });
     }
     if (ribsOn) bTiers.forEach(function (t) { SY.push(yNB - t.hw, yNB + t.hw); });
@@ -1477,6 +1522,11 @@
     }
     var xF = xs + 4 + p.wallMm;             // furthest a gap fill reaches (only where the rim is within 4 mm)
     [ph, xs, xs - 0.5, xF].forEach(function (v) { SX.push(v, -v); });
+    if (tpOn) {
+      SY.push(yFace);
+      tpXs.forEach(function (x) { SX.push(x - tpHoleR, x, x + tpHoleR); });
+      SX.push(-tpStrapR, 0, tpStrapR);
+    }
     SX = SX.map(function (v) { return Math.round(v * S); });
     SY = SY.map(function (v) { return Math.round(v * S); });
     function P(paths) { return presplit(paths, SX, SY); }
@@ -1492,6 +1542,27 @@
     if (!I.length) throw new Error('the outline is too small for the wall thickness');
     var nT = Math.max(1, Math.ceil(sw / STEP - 1e-9)), hT = sw / nT, cav = [];
     for (var k = 0; k < nT; k++) cav.push(P(offset(I, -(k + 1) * hT)));
+
+    // ---- tailpiece footprint: a solid cap from the tail tip to yFace,
+    // filleted into the side walls. Added as a solid (like the neck block) ;
+    // the opening used for the soundboard is cut back separately
+    var tailFoot = [];
+    if (tpOn) {
+      var tailCap = inter(O, rect(-2000, -50, 2000, yFace));
+      var ivT = lineIntervals(pathsToMm(I), yFace).filter(function (r) { return r[0] < 0 && r[1] > 0; })[0];
+      if (ivT && ivT[1] - ivT[0] > 8) {
+        var gus = circle(ivT[0], yFace, tpFillet, 32).concat(circle(ivT[1], yFace, tpFillet, 32));
+        tailFoot = P(union(tailCap, inter(I, gus)));
+        var mT = mutualSplit(O, tailFoot); O = mT[0]; tailFoot = mT[1];
+        mT = mutualSplit(I, tailFoot); I = mT[0]; tailFoot = mT[1];
+        for (var qT = 0; qT < cav.length; qT++) {
+          mT = mutualSplit(cav[qT], tailFoot); cav[qT] = mT[0]; tailFoot = mT[1];
+        }
+      } else {
+        warnings.push('The tailpiece is left out: the body is too narrow at the tail for the block.');
+        tpOn = false;
+      }
+    }
 
     // pocket outline: straight sides, the inner end's two corners rounded
     // (open through the neck end, so its top runs past the outline)
@@ -1632,7 +1703,7 @@
     // ---- ladder braces: segments between the rim and any keep-out
     var braceSegs = [], braceShort = [], braceGone = [];
     if (bOn && braceYs.length) {
-      var Kb = offset(union(blockFoot, ties, ringEarly, jackFoot), 3);
+      var Kb = offset(union(blockFoot, ties, ringEarly, jackFoot, tailFoot), 3);
       var freeMm = pathsToMm(diff(I, Kb));
       braceYs.forEach(function (yb) {
         var iv = null;
@@ -1721,12 +1792,12 @@
     if (tabOn) {
       var Imain = pathsToMm(I).filter(function (pp) { var a = 0; for (var i = 0; i < pp.length; i++) { var u = pp[i], v = pp[(i + 1) % pp.length]; a += u[0] * v[1] - v[0] * u[1]; } return a > 0; })
         .sort(function (m, n) { return n.length - m.length; })[0];
-      var keep = [].concat(blockFoot, ties, ringEarly, jackFoot);
+      var keep = [].concat(blockFoot, ties, ringEarly, jackFoot, tailFoot);
       braceSegs.concat(neckSegs).forEach(function (g) { keep = keep.concat(rect(g.x0 - 25, g.y - br, g.x1 + 25, g.y + br)); });
       var Kt = offset(union(keep), 2);
       // plate tabs: their holes are fixed, and they hang high above the braces (checked in 3D below), so only the
       // neck block, the access ring and the jack boss keep them out in plan
-      var Kp = plateTop ? offset(union([].concat(blockFoot, ringEarly, jackFoot)), 2) : null;
+      var Kp = plateTop ? offset(union([].concat(blockFoot, ringEarly, jackFoot, tailFoot)), 2) : null;
       // arc-length samples of the rim's inside face
       var cum = [0];
       for (var i = 1; i <= Imain.length; i++) { var u = Imain[i - 1], v = Imain[i % Imain.length]; cum.push(cum[i - 1] + Math.hypot(v[0] - u[0], v[1] - u[1])); }
@@ -1913,6 +1984,45 @@
     var solids = [], voids = [];
     function S_(z0, z1, reg) { if (z1 - z0 > 1e-6 && reg.length) solids.push({ z0: z0, z1: z1, reg: reg }); }
     function V_(z0, z1, reg) { if (z1 - z0 > 1e-6 && reg.length) voids.push({ z0: z0, z1: z1, reg: reg }); }
+    var tpVoids = [];
+    if (tpOn && tailFoot.length) {
+      function cylBands(xs, zc, r, y0, y1) {
+        var z = zc - r;
+        while (z < zc + r - 1e-9) {
+          var nxt = Math.min(zc + r, z + STEP), hw = 0;
+          [z, (z + nxt) / 2, nxt].forEach(function (zz) {
+            var d = zz - zc;
+            if (Math.abs(d) <= r) hw = Math.max(hw, Math.sqrt(r * r - d * d));
+          });
+          if (hw > 0.05) {
+            var regs = [];
+            xs.forEach(function (x) { regs = regs.concat(rect(x - hw, y0, x + hw, y1)); });
+            tpVoids.push({ z0: z, z1: nxt, reg: regs, n: regs.length });
+          }
+          z = nxt;
+        }
+      }
+      cylBands(tpXs, zHole, tpHoleR, -2, yFace + tpFillet + 2);
+      cylBands([0], zStrap, tpPilotR, -2, TAIL_STRAP_DEPTH_MM);
+      var allV = [], extraX = [];
+      tpVoids.forEach(function (b) {
+        allV = allV.concat(b.reg);
+        b.reg.forEach(function (pp) { pp.forEach(function (q) { extraX.push(q.X); }); });
+      });
+      extraX = extraX.filter(function (x, i, a) { return a.indexOf(x) === i; });
+      O = presplit(O, extraX, SY);
+      tailFoot = presplit(tailFoot, extraX, SY);
+      function splitSet(base) {
+        if (!base.length || !allV.length) return base;
+        var m = mutualSplit(base, allV);
+        allV = m[1];
+        return m[0];
+      }
+      O = splitSet(O);
+      tailFoot = splitSet(tailFoot);
+      var atV = 0;
+      tpVoids.forEach(function (b) { b.reg = allV.slice(atV, atV + b.n); atV += b.n; });
+    }
     var ring = diff(O, I);
     S_(0, p.floorMm, O);                                   // back floor
     S_(p.floorMm, zTaper0, ring);                          // plain wall
@@ -1920,6 +2030,7 @@
     S_(zShelf - lip, zShelf, diff(O, cav[nT - 1]));        // shelf's straight edge, glue surface on top
     S_(zShelf, D, ring);                                   // wall round the top panel
     S_(0, zShelf, blockFoot);                              // neck block shell
+    if (tpOn && tailFoot.length) S_(0, zTail, tailFoot);   // tail block, floor to above the soundboard
     var allSegs = braceSegs.concat(neckSegs);
     var nBL = profOn ? Math.round(bH / bs) : 0;
     for (k = 0; k < nBL && allSegs.length; k++) S_(p.floorMm + k * bs, p.floorMm + (k + 1) * bs, braceAt((k + 0.5) * bs, allSegs));
@@ -1974,6 +2085,10 @@
     V_(zF, D + 1, pocket);
     V_(-1, zF, holeR);
     if (wells) V_(-1, zWell, wellR);
+    // tailpiece: plain round holes along the body (Y), and the strap-button pilot
+    if (tpOn && tpVoids.length) {
+      tpVoids.forEach(function (b) { V_(b.z0, b.z1, b.reg); });
+    }
 
     // ---- optional back access opening with a 45-degree tapered recess
     var acc = null, cover = null, coverSt = null;
@@ -2052,7 +2167,8 @@
     var body = meshSlabs(st.levels, regions);
 
     // ---- top panel (ply): the rim's inside face less the fit, with the pocket notch
-    var topReg = diff(offset(I, -p.topFitMm), pocket);
+    var Iopen = (tpOn && tailFoot.length) ? diff(I, tailFoot) : I;
+    var topReg = diff(offset(Iopen, -p.topFitMm), pocket);
     // plastic volumes from the slab stack (the neck block: everything
     // inside the rim's inner face, above the back floor, in its footprint)
     var blockZone = inter(union(blockFoot, ties), I), volTot = 0, volBlock = 0;
@@ -2085,7 +2201,7 @@
         topSurfaceZ: topSurf, belowRimMm: al, fitMm: p.topFitMm, areaMm2: areaMm2(topReg),
         // for the soundboard: the opening it presses into (the rim's inside
         // face), the glue land on the shelf, and the neck block's top
-        opening: pathsToMm(union(I)), blockFootprint: pathsToMm(union(blockFoot)) },
+        opening: pathsToMm(union(Iopen)), blockFootprint: pathsToMm(union(blockFoot, tailFoot)) },
       pocket: { lengthMm: pl, widthMm: 2 * ph, nominalWidthMm: 2 * (ph - p.pocketFitMm), fitMm: p.pocketFitMm, depthMm: pocketDepth, floorZ: zF, y0: yP0, y1: L, cornerRadiusMm: pr, corners: pr > 0 ? 'round' : 'square', outline: pathsToMm(pocket),
         // T-style: the pocket is open on the cutaway side from this point along to the neck end (like a bolt-on electric's), closed before it
         open: sh.openFromY !== undefined ? { side: p.leftHanded ? 'bass' : 'treble', fromYMm: sh.openFromY, lengthMm: L - sh.openFromY, closedLengthMm: sh.openFromY - yP0 } : null },
@@ -2109,6 +2225,20 @@
         wellTopZ: wells ? zWell : null, wellDiameterMm: p.wellDiameterMm, stack: stackMm, lengthMm: screwMm, lengthIn: screwIn,
         note: wells ? 'Washers or ferrules sit at the top of each well, ' + p.wellFloorMm + ' mm of block under the pocket floor.'
           : 'The plate goes on the back face; the screws pass the ' + p.floorMm + ' mm floor and the solid block (' + zF.toFixed(1) + ' mm in all).' },
+      tailpiece: tpOn && tailFoot.length ? {
+        on: true, strings: tpN, nutWidthMm: NUT_WIDTH_MM,
+        holeMm: TAIL_HOLE_MM, holeGapMm: tpGap, holeCoverMm: tpCover,
+        holeZ: zHole, holeBottomZ: zHole - tpHoleR, holeTopZ: zHole + tpHoleR,
+        heightAboveSoundboardMm: zTail - topSurf, zTop: zTail, topSurfaceZ: topSurf,
+        blockDepthMm: yFace, filletMm: tpFillet, innerFaceY: yFace,
+        holes: tpXs.map(function (x) { return { x: x, y0: 0, y1: yFace, z: zHole, diaMm: TAIL_HOLE_MM }; }),
+        spacingMm: tpN === 3 ? 12.7 : (tpXs[1] - tpXs[0]),
+        strap: { x: 0, z: zStrap, bossMm: TAIL_STRAP_BOSS_MM, pilotMm: TAIL_STRAP_PILOT_MM, depthMm: TAIL_STRAP_DEPTH_MM,
+          note: 'On the tail end face, on the centreline, below the string holes (in the solid block, well under the soundboard).' },
+        note: 'Solid tail block from the back floor to ' + (zTail - topSurf).toFixed(2) + ' mm above the soundboard, ' +
+          yFace + ' mm deep, filleted ' + tpFillet + ' mm into the side walls. Plain round ' + TAIL_HOLE_MM +
+          ' mm holes (from the printed tailpiece plate) sit ' + tpGap + ' mm above the soundboard, on the 1.5 in nut spacing. The top of each hole is a short bridge when printed floor-down.'
+      } : { on: false },
       jack: jk ? (function () {
         var jd = jk.d, zTop = jk.zc + jk.layers.topV;
         return { on: true, side: p.jackSide, towardX: jk.sg, yMm: jk.y, yPct: 100 * jk.y / L, autoPosition: jk.auto, flatX: jk.xFlat, flatWidthMm: 2 * jd.wPad, flatSagMm: jk.sag,
@@ -2235,6 +2365,9 @@
   var api = { buildOnce: buildOnce,
     IN: IN, DEFAULTS: DEFAULTS, TOP_SCREWS: TOP_SCREWS, PLATE_SCREWS: PLATE_SCREWS, PLATE_PATTERN: PLATE_PATTERN, PLATE_BOSS_MM: PLATE_BOSS_MM, NECK_SCREWS: NECK_SCREWS, STYLES: STYLES, STYLE_KEYS: STYLE_KEYS, STYLE_FIELDS: STYLE_FIELDS,
     BLOCK_WALL_MM: BLOCK_WALL_MM, TAB_FILLET_MM: TAB_FILLET_MM, TAB_OUTER_WALL_MM: TAB_OUTER_WALL_MM, STEP_MM: STEP, WALL_MIN_MM: WALL_MIN, FLOOR_MIN_MM: FLOOR_MIN_MM, OUTLINE_KEYS: OUTLINE_KEYS,
+    NUT_WIDTH_MM: NUT_WIDTH_MM, TAIL_HOLE_MM: TAIL_HOLE_MM, TAIL_HOLE_GAP_MM: TAIL_HOLE_GAP_MM, TAIL_HOLE_COVER_MM: TAIL_HOLE_COVER_MM,
+    TAIL_BLOCK_MM: TAIL_BLOCK_MM, TAIL_FILLET_MM: TAIL_FILLET_MM, TAIL_STRAP_BOSS_MM: TAIL_STRAP_BOSS_MM, TAIL_STRAP_PILOT_MM: TAIL_STRAP_PILOT_MM, TAIL_STRAP_DEPTH_MM: TAIL_STRAP_DEPTH_MM,
+    stringXs: stringXs,
     styleParams: styleParams, matchStyle: matchStyle, withDefaults: withDefaults,
     shapeOf: shapeOf, halfWidth: halfWidth, outlinePoints: outlinePoints, tstyleProportions: tstyleProportions, flipZ: flipZ,
     build: build, buildJackCup: buildJackCup, solidAt: solidAt, panelMesh: panelMesh, panelSVG: panelSVG, panelDXF: panelDXF,
