@@ -412,17 +412,21 @@ the fretboard builder.
     the four **plate bolt slots** as engrave marks (off by default): the
     standard 7″ × 4¾″ pattern, ½″ × 0.28″ slots (with the screw-on top the
     holes themselves are cut there instead).
-- **Tailpiece** (off by default on every style): a solid tail block, printed
-  as part of the body, that rises above the soundboard at the tail. Strings
-  go straight through plain round 3.175 mm (⅛″) holes — the size from a
-  working printed tailpiece plate — sitting 1 mm above the soundboard, on
-  the fretboard nut's spacing (a 1.5″ neck: ½″ either side of the centre
+- **Tailpiece** (off by default on every style): a 2.25 in (57.15 mm)
+  section of the tail wall, printed as part of the body, that rises
+  1/4 in (6.35 mm) above the soundboard lip, with a 12 mm cosine blend
+  into the rim on each side. The outside follows the sidewall; a 7 mm
+  pad on the inside gives the holes and the strap-button pilot enough
+  meat, and the soundboard (and its laser export) gets a matching small
+  notch at the tail edge, with 0.5 mm clearance. Strings go straight
+  through plain round 3.175 mm (⅛″) holes — the size from a working
+  printed tailpiece plate — sitting 1 mm above the soundboard, on the
+  fretboard nut's spacing (a 1.5″ neck: ½″ either side of the centre
   on 3 strings, the default; 4 strings use even spacing across the same
-  nut margins). The block is 18 mm deep and filleted 10 mm into the side
-  walls so string pull does not flex it forward. A 12.7 mm solid boss on
-  the tail end face, on the centreline and below the string holes, takes
-  a screw-in metal strap button (3.81 mm pilot, 12 mm deep). The top of
-  each hole is a short bridge when printed floor-down.
+  nut margins). A 3.81 mm strap-button pilot in the tail wall, on the
+  centreline and below the soundboard, uses the inner pad (no boss on
+  the outside). The top of each hole is a short bridge when printed
+  floor-down.
 
 - **Downloads**: the body STL (already in print orientation), the cover
   plate STL (when the access panel is on), the soundboard (SVG / DXF /

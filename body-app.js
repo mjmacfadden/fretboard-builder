@@ -217,10 +217,11 @@
     $('tailpiece-out').textContent = !tpm || !tpm.on
       ? (p.tailpiece ? 'left out (see the warning)' : 'off')
       : tpm.strings + ' strings, ' + tpm.holeMm + ' mm holes at ' + tpm.spacingMm.toFixed(2) + ' mm centres (' +
-        tpm.holeGapMm.toFixed(1) + ' mm above the soundboard, ' + tpm.heightAboveSoundboardMm.toFixed(2) +
-        ' mm block above the top), ' + tpm.blockDepthMm + ' mm tail block filleted ' + tpm.filletMm +
-        ' mm into the walls; strap-button boss ' + tpm.strap.bossMm + ' mm with a ' + tpm.strap.pilotMm +
-        ' mm pilot ' + tpm.strap.depthMm + ' mm deep, on the tail end below the holes';
+        tpm.holeGapMm.toFixed(1) + ' mm above the soundboard); ' + tpm.tabWidthMm.toFixed(2) +
+        ' mm tab rising ' + tpm.heightAboveLipMm.toFixed(2) + ' mm above the lip, ' + tpm.rampMm +
+        ' mm ramps, ' + tpm.innerMm + ' mm inner pad (soundboard notched ' + tpm.notchClearMm +
+        ' mm clear); strap-button pilot ' + tpm.strap.pilotMm + ' mm, ' + tpm.strap.depthMm +
+        ' mm deep, in the tail wall below the soundboard';
     var warnEl = $('warnings');
     warnEl.hidden = !w.length;
     warnEl.textContent = w.join(' ');

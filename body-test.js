@@ -1825,6 +1825,41 @@ function checkTabs(r, p, tag) {
   });
   approx(B.stringXs(3)[2] - B.stringXs(3)[1], 12.7, 1e-9, '7: 3-string spacing is 1/2 in');
 
+  function bb(paths) {
+    const b = [Infinity, Infinity, -Infinity, -Infinity];
+    (paths || []).forEach(pp => pp.forEach(q => {
+      b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]);
+      b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]);
+    }));
+    return b;
+  }
+  function area(paths) {
+    let a = 0;
+    (paths || []).forEach(pp => {
+      for (let i = 0; i < pp.length; i++) {
+        const u = pp[i], v = pp[(i + 1) % pp.length];
+        a += u[0] * v[1] - v[0] * u[1];
+      }
+    });
+    return a / 2;
+  }
+  function minYAtX(paths, x) {
+    let ymin = Infinity;
+    (paths || []).forEach(pp => {
+      for (let i = 0; i < pp.length; i++) {
+        const a = pp[i], b = pp[(i + 1) % pp.length];
+        if ((a[0] - x) * (b[0] - x) <= 0 && a[0] !== b[0]) {
+          ymin = Math.min(ymin, a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]));
+        } else if (Math.abs(a[0] - x) < 1e-9) ymin = Math.min(ymin, a[1]);
+      }
+    });
+    return ymin;
+  }
+  function wallY(r, x, z) {
+    for (let y = 0.3; y < 30; y += 0.3) if (solid(r, x, y, z)) return y;
+    return null;
+  }
+
   let n = 0;
   [3, 4].forEach(ns => {
     const r = B.build(P('parlor', { tailpiece: true, tailpieceStrings: ns })), t = r.meta.tailpiece;
@@ -1834,28 +1869,68 @@ function checkTabs(r, p, tag) {
     assert.strictEqual(outerShells(r.body), 1, `7: parlor ${ns} one piece`);
     approx(t.holeMm, 3.175, 1e-9, '7: hole diameter from the printed plate');
     approx(t.holeGapMm, 1.0, 1e-9, '7: 1 mm gap above the soundboard');
+    approx(t.tabWidthMm, 2.25 * 25.4, 1e-9, '7: 2.25 in flat tab');
+    approx(t.rampMm, 12, 1e-9, '7: 12 mm ramps');
+    approx(t.heightAboveLipMm, 0.25 * 25.4, 1e-9, '7: 1/4 in above the lip');
+    approx(t.innerMm, 7, 1e-9, '7: 7 mm inner pad');
     assert.ok(t.holeBottomZ > t.topSurfaceZ + 0.99, `7: ${ns} hole bottom clear of the soundboard (${(t.holeBottomZ - t.topSurfaceZ).toFixed(3)} mm)`);
     const want = nutXs(ns);
     assert.strictEqual(t.holes.length, ns, `7: ${ns} holes`);
+    const yWall = r.meta.wallMm / 2, yPad = r.meta.wallMm + t.innerMm / 2;
     t.holes.forEach((h, i) => {
       approx(h.x, want[i], 1e-9, `7: ${ns} hole ${i} on the nut spacing`);
-      // mid-block, on the hole axis: empty; 0.4 mm below the hole: solid (the gap)
-      assert.ok(!solid(r, h.x, t.blockDepthMm / 2, t.holeZ), `7: ${ns} hole ${i} is open through the block`);
-      assert.ok(solid(r, h.x, t.blockDepthMm / 2, t.topSurfaceZ + t.holeGapMm / 2), `7: ${ns} gap under hole ${i} is solid`);
+      assert.ok(!solid(r, h.x, yWall, t.holeZ), `7: ${ns} hole ${i} is open through the wall`);
+      assert.ok(!solid(r, h.x, yPad, t.holeZ), `7: ${ns} hole ${i} is open through the inner pad`);
+      assert.ok(solid(r, h.x, yWall, t.topSurfaceZ + t.holeGapMm / 2), `7: ${ns} gap under hole ${i} is solid`);
     });
     const st = t.strap;
-    assert.ok(st && st.pilotMm > 0 && st.bossMm > st.pilotMm, '7: strap boss and pilot');
+    assert.ok(st && st.pilotMm > 0 && st.depthMm > st.pilotMm, '7: strap pilot with enough depth');
     t.holes.forEach((h, i) => {
-      const d = Math.hypot(h.x - st.x, 0, t.holeZ - st.z);
+      const d = Math.hypot(h.x - st.x, t.holeZ - st.z);
       const need = t.holeMm / 2 + st.pilotMm / 2 + 1;
-      assert.ok(d > need, `7: ${ns} strap boss clear of hole ${i} (${d.toFixed(2)} mm, need ${need.toFixed(2)})`);
+      assert.ok(d > need, `7: ${ns} strap pilot clear of hole ${i} (${d.toFixed(2)} mm, need ${need.toFixed(2)})`);
     });
     assert.ok(!solid(r, 0, st.depthMm / 2, st.z), `7: ${ns} strap pilot is open`);
-    assert.ok(solid(r, st.bossMm / 2 + 2, st.depthMm / 2, st.z), `7: ${ns} solid around the strap pilot`);
-    assert.ok(solid(r, 8, t.blockDepthMm / 2, (r.meta.floorMm + r.meta.shelf.zTop) / 2), `7: ${ns} tail block is solid`);
-    // the raised block exists above the soundboard, beside the holes
-    assert.ok(solid(r, Math.max(...want.map(x => Math.abs(x))) + t.holeMm / 2 + 3, t.blockDepthMm / 2, t.zTop - 0.5), `7: ${ns} raised block beside the holes`);
+    assert.ok(solid(r, st.pilotMm / 2 + 2, yPad, st.z), `7: ${ns} solid beside the strap pilot in the inner pad`);
+    assert.ok(!solid(r, 0, -3, st.z), `7: ${ns} no strap boss outside the tail wall`);
+    // the old 18 mm full-width block is gone
+    assert.ok(!solid(r, 0, 18, (r.meta.floorMm + r.meta.shelf.zTop) / 2), `7: ${ns} no deep tail block in the cavity`);
+    // raised tab beside the holes, and not the full width of the body
+    const xBeside = Math.max(...want.map(x => Math.abs(x))) + t.holeMm / 2 + 3;
+    assert.ok(xBeside < t.tabWidthMm / 2, `7: ${ns} test point is on the flat tab`);
+    assert.ok(wallY(r, xBeside, t.zTop - 0.5), `7: ${ns} raised tab beside the holes`);
+    assert.ok(!wallY(r, t.tabWidthMm / 2 + 2, t.zTop - 0.5), `7: ${ns} tab is only 2.25 in at the top (not past the flat)`);
+    assert.ok(wallY(r, t.tabWidthMm / 2 + 2, t.rimZ + 0.2), `7: ${ns} ramp is present at the lip past the flat`);
+    assert.ok(!wallY(r, t.widthAtLipMm / 2 + 2, t.rimZ + 0.2), `7: ${ns} tab does not run the full width of the tail`);
   });
+
+  // soundboard: only a small tail notch for the inner pad; laser export matches
+  {
+    const on = B.build(P('parlor', { tailpiece: true })), t = on.meta.tailpiece;
+    const offO = off.meta.topPanel.outline, onO = on.meta.topPanel.outline;
+    const offOp = off.meta.topPanel.opening, onOp = on.meta.topPanel.opening;
+    const bOff = bb(offO), bOn = bb(onO);
+    approx(bOn[0], bOff[0], 0.05, '7: soundboard left edge unchanged');
+    approx(bOn[2], bOff[2], 0.05, '7: soundboard right edge unchanged');
+    approx(bOn[3], bOff[3], 0.05, '7: soundboard neck end unchanged');
+    const yOff = minYAtX(offO, 0), yOn = minYAtX(onO, 0);
+    assert.ok(yOn > yOff + 5, `7: soundboard is notched at the tail centre (${(yOn - yOff).toFixed(2)} mm)`);
+    approx(yOn - yOff, t.innerMm + t.notchClearMm - off.meta.topPanel.fitMm, 1.5, '7: notch depth matches the inner pad plus clearance');
+    const dA = area(offO) - area(onO);
+    assert.ok(dA > 200 && dA < 900, `7: notch area is small (${dA.toFixed(0)} mm2)`);
+    const nb = bb(t.notch);
+    approx(nb[2] - nb[0], t.tabWidthMm + 2 * t.notchClearMm, 4, '7: notch width tracks the 2.25 in pad plus clearance');
+    const dOp = area(offOp) - area(onOp);
+    assert.ok(Math.abs(dOp - dA) < 80, `7: opening (laser) notch matches the outline notch (dA ${dA.toFixed(0)}, dOp ${dOp.toFixed(0)})`);
+    const sbOff = SB.build(off.meta, {}), sbOn = SB.build(on.meta, {});
+    const yLoff = minYAtX(sbOff.finished, 0), yLon = minYAtX(sbOn.finished, 0);
+    const fbOff = bb(sbOff.finished), fbOn = bb(sbOn.finished);
+    approx(fbOn[0], fbOff[0], 0.2, '7: laser soundboard left edge unchanged');
+    approx(fbOn[2], fbOff[2], 0.2, '7: laser soundboard right edge unchanged');
+    approx(fbOn[3], fbOff[3], 0.2, '7: laser soundboard neck end unchanged');
+    assert.ok(yLon > yLoff + 5, `7: laser soundboard is notched at the tail centre (${(yLon - yLoff).toFixed(2)} mm)`);
+  }
+
   // other styles, 3-string (the default): on works, off is unchanged
   B.STYLE_KEYS.forEach(k => {
     const a = B.build(P(k)), b = B.build(P(k, { tailpiece: false }));
@@ -1866,8 +1941,12 @@ function checkTabs(r, p, tag) {
     assert.ok(r.meta.tailpiece.on, `7: ${k} on`);
     assert.strictEqual(edgeErrors(r.body), 0, `7: ${k} watertight`);
     assert.ok(r.meta.tailpiece.holeBottomZ > r.meta.tailpiece.topSurfaceZ + 0.99, `7: ${k} holes clear the soundboard`);
+    const offM = a.meta, onM = r.meta;
+    approx(bb(onM.topPanel.outline)[3], bb(offM.topPanel.outline)[3], 0.05, `7: ${k} soundboard neck end unchanged`);
+    const yOffK = minYAtX(offM.topPanel.outline, 0), yOnK = minYAtX(onM.topPanel.outline, 0);
+    assert.ok(yOnK > yOffK + 3, `7: ${k} soundboard is notched at the tail centre (${(yOnK - yOffK).toFixed(2)} mm)`);
   });
-  console.log(`Body 7 ok: Tailpiece off by default and unchanged; 3 / 4 string spacing matches the 1.5 in nut; 3.175 mm holes sit 1 mm above the soundboard; strap boss clear of the holes; ${n} on-builds watertight`);
+  console.log(`Body 7 ok: Tailpiece off by default and unchanged; 2.25 in wall tab with 12 mm ramps rises 1/4 in above the lip; 3 / 4 string spacing matches the 1.5 in nut; 3.175 mm holes sit 1 mm above the soundboard; 7 mm inner pad and a matching soundboard notch; strap pilot hidden in the wall; ${n} on-builds watertight`);
 }
 
 console.log('\nALL BODY TESTS PASSED');
