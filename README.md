@@ -241,13 +241,14 @@ the fretboard builder.
   a small relief or a file.
 - **Neck screws**: four **#10** (default) or **#8** wood screws up through the back floor and the
   block. The *Neck screw size* setting sets the clearance hole: **5.2 mm for #10** (shank 4.83 mm) and
-  4.6 mm for #8 (shank 4.17 mm); type a hole size to override it (the size then shows *custom*). The 16 mm
-  wells clear a #10 head and washer, and the 1.6 mm (#10) / 1.5 mm (#8) washer goes into the screw length.
+  4.6 mm for #8 (shank 4.17 mm); type a hole size to override it (the size then shows *custom*).
+  Counterbored wells are sized to the screw head, not a washer: **10.5 mm for #10** (9.5 mm pan head + 1 mm)
+  and **9.4 mm for #8** (8.4 mm + 1 mm), and only **head height + 1 mm** deep from the back face
+  (**4.5 mm for #10**, 3.5 mm head; **4.2 mm for #8**, 3.2 mm head); type a well diameter or depth to override it (0 = auto).
   either through a back plate on the back face (screw = plate +
   floor and block under the pocket + 19 mm bite) or from counterbored wells
-  with washers / ferrules (washer + 25.4 mm of block + bite). Lengths are
-  rounded up to ¼″: parlor 3¼″ (plate) or 2″ (wells), T-Style 2″ (plate;
-  it is too shallow for wells).
+  for the screw heads (the solid block above the well roof + bite, no washer). Lengths are
+  rounded up to ¼″: parlor 3¼″ (plate) or 3″ (wells), T-Style 2″ (plate) or 1¾″ (wells).
 - **Optional back access panel**: a rounded opening (75 × 110 mm by
   default, centred a third of the way up from the tail) with a 4 mm deep
   recess whose seat is a **45° bevel** (a countersink, printed as a

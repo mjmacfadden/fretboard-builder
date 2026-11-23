@@ -170,7 +170,7 @@
       '; ' + (nb.footprintMm[0] / IN).toFixed(2) + '″ × ' + (nb.footprintMm[1] / IN).toFixed(2) + '″; body ' + m.volume.totalCm3.toFixed(0) + ' cm³ (block ' + m.volume.neckBlockCm3.toFixed(0) + ' cm³). In the slicer: 4+ walls and 30–40% gyroid in the block area.';
     var ns = m.neckScrews, stk = ns.stack;
     $('screws-out').textContent = '4 × ' + (ns.size === 'custom' ? ns.selectedSize + ' wood screws (custom ' + ns.holeMm.toFixed(1) + ' mm hole)' : ns.size + ' wood screws (' + ns.shankMm + ' mm shank, ' + ns.holeMm.toFixed(1) + ' mm clearance hole)') + ', ' + ns.lengthIn + '″ long (' + Math.round(stk.biteMm) + ' mm into the neck) ' +
-      (ns.wells ? 'with washers or ferrules in ' + ns.wellDiameterMm + ' mm wells (' + fmtMm(stk.washerMm) + ' washer + ' + fmtMm(stk.blockMm) + ' block)'
+      (ns.wells ? 'in ' + ns.wellDiameterMm + ' mm wells, ' + fmtMm(ns.wellDepthMm) + ' deep, for the screw heads (' + fmtMm(stk.blockMm) + ' block)'
         : 'through a back plate (' + fmtMm(stk.plateMm) + ' plate + ' + fmtMm(stk.blockMm) + ' floor and block)') +
       '; ' + p.neckScrewSpanXIn.toFixed(3) + '″ × ' + p.neckScrewSpanYIn.toFixed(3) + '″ hole pattern. ' + ns.note;
     var a = m.access;
@@ -357,7 +357,13 @@
   NUM_FIELDS.forEach(function (k) { $(k).addEventListener('input', scheduleField(k)); });
   // neck screw size sets the clearance hole; typing a hole size overrides it (the size shows 'custom')
   var NECK_HOLE = { '#10': 5.2, '#8': 4.6 };
-  $('neckScrewSize').addEventListener('change', function () { if (NECK_HOLE[this.value]) $('neckScrewHoleMm').value = NECK_HOLE[this.value]; });
+  var NECK_WELL = { '#10': 10.5, '#8': 9.4 };
+  var NECK_WELL_DEPTH = { '#10': 4.5, '#8': 4.2 };
+  $('neckScrewSize').addEventListener('change', function () {
+    if (NECK_HOLE[this.value]) $('neckScrewHoleMm').value = NECK_HOLE[this.value];
+    if (NECK_WELL[this.value]) $('wellDiameterMm').value = NECK_WELL[this.value];
+    if (NECK_WELL_DEPTH[this.value]) $('wellFloorMm').value = NECK_WELL_DEPTH[this.value];
+  });
   $('neckScrewHoleMm').addEventListener('input', function () {
     var v = parseFloat(this.value);
     $('neckScrewSize').value = Math.abs(v - NECK_HOLE['#10']) < 0.005 ? '#10' : Math.abs(v - NECK_HOLE['#8']) < 0.005 ? '#8' : 'custom';

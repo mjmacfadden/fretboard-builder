@@ -401,7 +401,7 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
   assert.ok(w.meta.neckScrews.wells, 'F: parlor has room for wells');
   assert.strictEqual(bad.length, 1, 'F: one roof level with wells');
   approx(bad[0].z, w.meta.neckScrews.wellTopZ, 1e-3, 'F: ... at the well tops');
-  assert.ok(bad[0].area < 4 * Math.PI * 8 * 8 + 1, 'F: ... no bigger than the four wells');
+  assert.ok(bad[0].area < 4 * Math.PI * (w.meta.neckScrews.wellDiameterMm / 2) ** 2 + 1, 'F: ... no bigger than the four wells');
   console.log('Body F ok: every slab within one 0.4 mm step of the one below (no supports), covers narrow upwards, wells = only bridges');
 }
 
@@ -533,14 +533,38 @@ const solid = (r, x, y, z) => B.solidAt(r, 'body', x, y, z);
   approx(ns.lengthMm, 3 + m.pocket.floorZ + 19, 1e-6, 'G: plate screw = plate + floor/block + bite');
   assert.strictEqual(ns.lengthIn, Math.ceil(ns.lengthMm / IN * 4 - 1e-6) / 4, 'G: rounded up to 1/4in');
   assert.strictEqual(ns.lengthIn, 3.25, 'G: parlor plate screws 3.25in');
-  const w = build('parlor-false-wells').meta.neckScrews;
-  approx(w.lengthMm, 1.6 + 25.4 + 19, 1e-6, 'G: wells screw = washer + well floor + bite');
-  assert.strictEqual(w.lengthIn, 2, 'G: wells screws 2in');
+  const wr = build('parlor-false-wells'), w = wr.meta.neckScrews;
+  assert.strictEqual(B.DEFAULTS.wellDiameterMm, 0, 'G: well diameter defaults to auto');
+  assert.strictEqual(B.DEFAULTS.wellFloorMm, 0, 'G: well depth defaults to auto');
+  approx(w.wellDiameterMm, B.NECK_SCREWS['#10'].headMm + B.WELL_CLEAR_MM, 1e-9, 'G: #10 well is head + 1 mm');
+  approx(w.wellDiameterMm, 10.5, 1e-9, 'G: #10 well is 10.5 mm');
+  approx(w.headMm, 9.5, 1e-9, 'G: #10 pan head 9.5 mm');
+  approx(w.headHeightMm, 3.5, 1e-9, 'G: #10 pan head 3.5 mm tall');
+  approx(w.wellDepthMm, 4.5, 1e-9, 'G: #10 well is 4.5 mm deep');
+  approx(w.wellTopZ, 4.5, 1e-9, 'G: well roof is head height + 1 mm from the back');
+  assert.strictEqual(w.stack.washerMm, 0, 'G: no washer in the wells stack');
+  approx(w.lengthMm, wr.meta.pocket.floorZ - w.wellDepthMm + 19, 1e-6, 'G: wells screw = block above the well roof + bite');
+  assert.strictEqual(w.lengthIn, 3, 'G: parlor wells screws 3in');
+  const d2 = B.build(P('parlor', { neckScrewMode: 'wells', depthIn: 2 }));
+  assert.ok(d2.meta.neckScrews.wells, 'G: 2 in parlor has room for the shallow wells');
+  assert.strictEqual(d2.meta.neckScrews.lengthIn, 1.75, 'G: 2 in parlor wells screws 1.75in');
+  const w8 = B.build(P('parlor', { neckScrewMode: 'wells', neckScrewSize: '#8' })).meta.neckScrews;
+  approx(w8.wellDiameterMm, 9.4, 1e-9, 'G: #8 well is 9.4 mm');
+  approx(w8.headMm, 8.4, 1e-9, 'G: #8 pan head 8.4 mm');
+  approx(w8.headHeightMm, 3.2, 1e-9, 'G: #8 pan head 3.2 mm tall');
+  approx(w8.wellDepthMm, 4.2, 1e-9, 'G: #8 well is 4.2 mm deep');
+  const wov = B.build(P('parlor', { neckScrewMode: 'wells', wellDiameterMm: 12, wellFloorMm: 6 })).meta.neckScrews;
+  approx(wov.wellDiameterMm, 12, 1e-9, 'G: explicit well diameter overrides auto');
+  approx(wov.wellDepthMm, 6, 1e-9, 'G: explicit well depth overrides auto');
   const tw = build('t-style-false-wells');
-  assert.ok(!tw.meta.neckScrews.wells && tw.warnings.some(x => /No room for screw wells/.test(x)), 'G: shallow T-Style falls back to the plate');
+  assert.ok(tw.meta.neckScrews.wells, 'G: T-Style has room for the shallow wells');
+  assert.ok(!tw.warnings.some(x => /No room for screw wells/.test(x)), 'G: T-Style wells stay on');
+  assert.strictEqual(tw.meta.neckScrews.lengthIn, 1.75, 'G: T-Style wells screws 1.75in');
+  const tooDeep = B.build(P('t-style', { neckScrewMode: 'wells', wellFloorMm: 40 }));
+  assert.ok(!tooDeep.meta.neckScrews.wells && tooDeep.warnings.some(x => /No room for screw wells/.test(x)), 'G: fallback only when the well does not fit in the block');
   const t = build('t-style-false-plate').meta.neckScrews;
   assert.strictEqual(t.lengthIn, 2, 'G: T-Style plate screws 2in');
-  console.log(`Body G ok: 4 holes through floor + block; parlor ${ns.lengthIn}in (plate) / ${w.lengthIn}in (wells), T-Style ${t.lengthIn}in`);
+  console.log(`Body G ok: 4 holes through floor + block; parlor ${ns.lengthIn}in (plate) / ${w.lengthIn}in (wells), T-Style ${t.lengthIn}in (plate) / ${tw.meta.neckScrews.lengthIn}in (wells)`);
 }
 
 // === Body H: back access panel ==============================================

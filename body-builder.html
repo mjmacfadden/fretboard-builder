@@ -135,7 +135,7 @@
       Neck screws
       <select id="neckScrewMode">
         <option value="plate" selected>Back plate on the back face (long screws)</option>
-        <option value="wells">Counterbored wells for washers / ferrules (shorter screws)</option>
+        <option value="wells">Counterbored wells for screw heads</option>
       </select>
     </label>
 
@@ -411,10 +411,10 @@
         <span class="row"><input type="number" id="plateThicknessMm" value="3" min="1" max="8" step="0.5"><span class="unit">mm</span></span></label>
       <label>Screw bite into the neck
         <span class="row"><input type="number" id="screwBiteMm" value="19" min="10" max="30" step="1"><span class="unit">mm</span></span></label>
-      <label>Well diameter <span class="hint">(wells mode)</span>
-        <span class="row"><input type="number" id="wellDiameterMm" value="16" min="8" max="25" step="0.5"><span class="unit">mm</span></span></label>
-      <label>Block between wells and pocket <span class="hint">(wells mode)</span>
-        <span class="row"><input type="number" id="wellFloorMm" value="25.4" min="12" max="40" step="0.5"><span class="unit">mm</span></span></label>
+      <label>Well diameter <span class="hint">(0 = from the screw size: 10.5 mm for a #10 pan head, 9.4 mm for #8; type a number to override it)</span>
+        <span class="row"><input type="number" id="wellDiameterMm" value="10.5" min="6" max="25" step="0.1"><span class="unit">mm</span></span></label>
+      <label>Well depth <span class="hint">(from the back face; 0 = head height + 1 mm: 4.5 mm for a #10 pan head, 4.2 mm for #8; type a number to override it)</span>
+        <span class="row"><input type="number" id="wellFloorMm" value="4.5" min="2" max="40" step="0.1"><span class="unit">mm</span></span></label>
 
       <h3>Back access panel</h3>
       <label>Opening length <span class="hint">(along the body)</span>
@@ -590,7 +590,7 @@
         <li>Top: laser-cut the plywood top from the soundboard SVG / DXF / PDF (1:1, millimetres; check the 100 mm square first, then hide the calibration layer). Red = outer cut, blue = inner cuts (sound hole, screw holes), black = engrave. The outer edge is cut a hair big (kerf / 2 + the press fit) so it presses into the rim and sits on the shelf; the neck notch comes out at the neck's own width (1.5″ by default; adjust with Neck fit). Glue it to the shelf and the top of the neck block (wood glue or epoxy), weighted flat — or screw it down if the screw-on top is on.</li>
         <li>Ladder braces (on by default): tall, thin, with a parabolic rounded top; they print straight up from the floor in 0.5 mm steps that only ever get narrower, so no supports.</li>
         <li>Screw-on top (if on): leave the glue off; screw down through the top into the tabs under the shelf with coarse-thread wood / plastic screws (#4 × ½″ pan head to start). When a hole wears, re-drill the tab for #6, then #8, and pick that size here so the top's holes match. The tabs' undersides are 45° tapers, no supports.</li>
-        <li>Neck: drill pilot holes in the neck through the body's holes, then screw on from the back (through the back plate, or with washers / ferrules in the wells). Snug, not cranked.</li>
+        <li>Neck: drill pilot holes in the neck through the body's holes, then screw on from the back (through the back plate, or with the screw heads in the wells). Snug, not cranked.</li>
         <li>Access panel (if on): print the cover plate face down (the STL is the right way up). It drops into the bevelled recess flush with the back and is held by small screws into the ring round the opening.</li>
       </ul>
     </details>

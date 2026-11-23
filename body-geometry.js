@@ -14,7 +14,7 @@
  *     surface; the slicer does the infill), for a
  *     screw-on wooden neck, held by four wood screws up through the back
  *     floor and the block (through a back plate, or from counterbored
- *     wells with washers / ferrules);
+ *     wells for the screw heads);
  *   - optionally, an access opening in the back floor with a 45-degree
  *     tapered (countersunk) recess for a flush printed cover plate.
  *
@@ -114,13 +114,13 @@
     pocketOpen: true,        // T-Style: the pocket is open on the cutaway side for the neck-end 45 mm (like a bolt-on electric); false = walled on both sides
     pocketCorners: 'round',  // 'round' = pocketCornerMm radius (1/4"), 'square' = 90-degree corners
     neckBlockRibs: false,    // one brace across the body at the neck block, ladder-brace profile, the pocket shell cutting through it (off: the walls stand alone)
-    neckScrewMode: 'plate',  // 'plate' (back plate on the back face) or 'wells' (washers / ferrules)
+    neckScrewMode: 'plate',  // 'plate' (back plate on the back face) or 'wells' (counterbored for the screw heads)
     neckScrewSpanXIn: 0.875, // hole spacing across the neck
     neckScrewSpanYIn: 1.75,  // hole spacing along the neck
     neckScrewSize: '#10',    // neck screw: '#10' (default) or '#8'; sets the clearance hole unless neckScrewHoleMm overrides it
     neckScrewHoleMm: 0,      // clearance hole, mm; 0 = from the screw size (5.2 for #10, 4.6 for #8); a number overrides it (shown as custom)
-    wellDiameterMm: 16.0,
-    wellFloorMm: 25.4,       // printed block kept between the wells and the pocket floor
+    wellDiameterMm: 0,      // well diameter, mm; 0 = from the screw size (head + 1 mm: 10.5 for #10, 9.4 for #8); a number overrides it
+    wellFloorMm: 0,          // well depth from the back face, mm; 0 = from the screw size (head height + 1 mm: 4.5 for #10, 4.2 for #8); a number overrides it
     plateThicknessMm: 3.0,
     screwBiteMm: 19.0,       // thread length wanted in the wooden neck
     accessPanel: false,      // cut an access opening (with a cover recess) in the back
@@ -201,10 +201,12 @@
 
   // Neck screws (wood screws through the back, into the neck heel): the shank
   // diameter, the clearance hole that lets it slide without binding, and the
-  // washer that goes under the head in the wells.
+  // pan-head diameter and height (wells are head + WELL_CLEAR_MM across and
+  // head height + WELL_CLEAR_MM deep from the back; no washer).
+  var WELL_CLEAR_MM = 1.0;
   var NECK_SCREWS = {
-    '#8':  { shankMm: 4.17, holeMm: 4.6, washerMm: 1.5 },
-    '#10': { shankMm: 4.83, holeMm: 5.2, washerMm: 1.6 }
+    '#8':  { shankMm: 4.17, holeMm: 4.6, headMm: 8.4, headHeightMm: 3.2 },
+    '#10': { shankMm: 4.83, holeMm: 5.2, headMm: 9.5, headHeightMm: 3.5 }
   };
 
   // Body style presets (generic names). Values not listed keep defaults.
@@ -1374,17 +1376,19 @@
     var nsz = NECK_SCREWS[p.neckScrewSize] ? p.neckScrewSize : '#10', nsd = NECK_SCREWS[nsz];
     var neckHoleMm = isFinite(+p.neckScrewHoleMm) && +p.neckScrewHoleMm > 0 ? clamp(+p.neckScrewHoleMm, 2, 12) : nsd.holeMm;
     var neckSizeLabel = Math.abs(neckHoleMm - nsd.holeMm) < 0.005 ? nsz : 'custom';
+    var wellDia = isFinite(+p.wellDiameterMm) && +p.wellDiameterMm > 0 ? clamp(+p.wellDiameterMm, 6, 25) : nsd.headMm + WELL_CLEAR_MM;
+    var wellDepth = isFinite(+p.wellFloorMm) && +p.wellFloorMm > 0 ? clamp(+p.wellFloorMm, 2, 40) : nsd.headHeightMm + WELL_CLEAR_MM;
     var sxs = p.neckScrewSpanXIn * IN / 2, sys = p.neckScrewSpanYIn * IN / 2, yc = L - pl / 2, hr = neckHoleMm / 2;
     var holes = [[-sxs, yc - sys], [sxs, yc - sys], [-sxs, yc + sys], [sxs, yc + sys]];
     if (sxs + hr > ph - 1 || sys + hr > pl / 2 - 1) warnings.push('The neck screw holes come within 1 mm of the pocket walls; tighten the hole spacing.');
-    var wells = p.neckScrewMode === 'wells', zWell = zF - p.wellFloorMm;
-    if (wells && zWell < 3) {
-      warnings.push('No room for screw wells (the block under the pocket is only ' + zF.toFixed(1) + ' mm and the wells keep ' +
-        p.wellFloorMm + ' mm of it); using a back plate instead.');
+    var wells = p.neckScrewMode === 'wells', zWell = wellDepth;
+    if (wells && zWell >= zF - 1) {
+      warnings.push('No room for screw wells (the block under the pocket is only ' + zF.toFixed(1) + ' mm and the wells need ' +
+        wellDepth.toFixed(1) + ' mm); using a back plate instead.');
       wells = false;
     }
     if (neckHoleMm < nsd.shankMm + 0.2 && neckSizeLabel === 'custom') warnings.push('The neck screw clearance hole (' + neckHoleMm.toFixed(1) + ' mm) is barely bigger than a ' + nsz + ' shank (' + nsd.shankMm + ' mm); the screw may bind.');
-    if (wells && 2 * sxs < p.wellDiameterMm + 1) warnings.push('The screw wells overlap across the neck; use a smaller well or wider hole spacing.');
+    if (wells && 2 * sxs < wellDia + 1) warnings.push('The screw wells overlap across the neck; use a smaller well or wider hole spacing.');
 
     // ---- 2D regions (microns). Curves are presplit at every straight
     // cut line so booleans never invent crossing points.
@@ -1983,7 +1987,7 @@
     var holeR = [], wellR = [];
     holes.forEach(function (h) {
       holeR = holeR.concat(circle(h[0], h[1], hr, 24));
-      if (wells) wellR = wellR.concat(circle(h[0], h[1], p.wellDiameterMm / 2, 48));
+      if (wells) wellR = wellR.concat(circle(h[0], h[1], wellDia / 2, 48));
     });
     function splitWith(cir) {
       if (!cir.length) return cir;
@@ -2245,7 +2249,7 @@
     var glueW = sw - p.topFitMm;
 
     // ---- neck screws
-    var stackMm = wells ? { washerMm: nsd.washerMm, blockMm: p.wellFloorMm, biteMm: p.screwBiteMm }
+    var stackMm = wells ? { washerMm: 0, wellDepthMm: wellDepth, blockMm: zF - zWell, biteMm: p.screwBiteMm }
       : { plateMm: p.plateThicknessMm, blockMm: zF, biteMm: p.screwBiteMm };
     var screwMm = (stackMm.washerMm || 0) + (stackMm.plateMm || 0) + stackMm.blockMm + stackMm.biteMm;
     var screwIn = screwLengthIn(screwMm);
@@ -2286,8 +2290,8 @@
         padsMm: tabShapes.length ? pathsToMm(tabShapes[0]) : [], outerMm: pathsToMm(O), minRimMm: tabOuterWall,
         sizes: plateTop ? PLATE_SCREWS : TOP_SCREWS } : null,
       neckScrews: { holes: holes.map(function (h) { return { x: h[0], y: h[1] }; }), holeMm: neckHoleMm, size: neckSizeLabel, selectedSize: nsz, shankMm: nsd.shankMm, standardHoleMm: nsd.holeMm, wells: wells,
-        wellTopZ: wells ? zWell : null, wellDiameterMm: p.wellDiameterMm, stack: stackMm, lengthMm: screwMm, lengthIn: screwIn,
-        note: wells ? 'Washers or ferrules sit at the top of each well, ' + p.wellFloorMm + ' mm of block under the pocket floor.'
+        wellTopZ: wells ? zWell : null, wellDiameterMm: wellDia, wellDepthMm: wells ? wellDepth : null, headMm: nsd.headMm, headHeightMm: nsd.headHeightMm, stack: stackMm, lengthMm: screwMm, lengthIn: screwIn,
+        note: wells ? 'The screw head sits in a ' + wellDepth + ' mm well (head height ' + nsd.headHeightMm + ' mm + 1 mm). The screws pass ' + (zF - zWell).toFixed(1) + ' mm of block under the pocket floor.'
           : 'The plate goes on the back face; the screws pass the ' + p.floorMm + ' mm floor and the solid block (' + zF.toFixed(1) + ' mm in all).' },
       tailpiece: tpOn && tpInner.length ? {
         on: true, strings: tpN, nutWidthMm: NUT_WIDTH_MM,
@@ -2316,7 +2320,7 @@
           note: 'The boss is a solid block from the floor to ' + lip.toFixed(1) + ' mm under the shelf, tied into the shelf taper; the jack seat is cut through it and the wall.' };
       })() : (jackOff ? { on: false, reason: jackOff } : { on: false }),
       access: acc,
-      overhang: { stairStepMm: Math.max(hT, acc ? acc.stepMm : 0), bridges: wells ? 'flat round roofs of the ' + p.wellDiameterMm + ' mm screw wells' : 'none' },
+      overhang: { stairStepMm: Math.max(hT, acc ? acc.stepMm : 0), bridges: wells ? 'flat round roofs of the ' + wellDia + ' mm screw wells' : 'none' },
       outlineBox: obb,
       triangles: { body: body.length / 9, cover: cover ? cover.length / 9 : 0 }
     };
@@ -2431,7 +2435,7 @@
 
 
   var api = { buildOnce: buildOnce,
-    IN: IN, DEFAULTS: DEFAULTS, TOP_SCREWS: TOP_SCREWS, PLATE_SCREWS: PLATE_SCREWS, PLATE_PATTERN: PLATE_PATTERN, PLATE_BOSS_MM: PLATE_BOSS_MM, NECK_SCREWS: NECK_SCREWS, STYLES: STYLES, STYLE_KEYS: STYLE_KEYS, STYLE_FIELDS: STYLE_FIELDS,
+    IN: IN, DEFAULTS: DEFAULTS, TOP_SCREWS: TOP_SCREWS, PLATE_SCREWS: PLATE_SCREWS, PLATE_PATTERN: PLATE_PATTERN, PLATE_BOSS_MM: PLATE_BOSS_MM, NECK_SCREWS: NECK_SCREWS, WELL_CLEAR_MM: WELL_CLEAR_MM, STYLES: STYLES, STYLE_KEYS: STYLE_KEYS, STYLE_FIELDS: STYLE_FIELDS,
     BLOCK_WALL_MM: BLOCK_WALL_MM, TAB_FILLET_MM: TAB_FILLET_MM, TAB_OUTER_WALL_MM: TAB_OUTER_WALL_MM, STEP_MM: STEP, WALL_MIN_MM: WALL_MIN, FLOOR_MIN_MM: FLOOR_MIN_MM, OUTLINE_KEYS: OUTLINE_KEYS,
     NUT_WIDTH_MM: NUT_WIDTH_MM, TAIL_HOLE_MM: TAIL_HOLE_MM, TAIL_HOLE_GAP_MM: TAIL_HOLE_GAP_MM,
     TAIL_TAB_MM: TAIL_TAB_MM, TAIL_RAMP_MM: TAIL_RAMP_MM, TAIL_RISE_MM: TAIL_RISE_MM, TAIL_INNER_MM: TAIL_INNER_MM, TAIL_NOTCH_CLEAR_MM: TAIL_NOTCH_CLEAR_MM, TAIL_STRAP_PILOT_MM: TAIL_STRAP_PILOT_MM,
