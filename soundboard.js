@@ -75,9 +75,18 @@
     pickupWidthMm: 30,       // custom rectangle: along the strings
     pickupCornerMm: 3,       // custom rectangle: corner radius
     pickupScrews: false,     // mounting-screw holes (clearance) at both ends of each cutout
+    keyholes: 'none',        // string-anchor keyhole slots near the tail: none | 3 | 4 (strings; see KEYHOLE)
+    keyholeFromTailMm: 0,    // keyhole round-hole centre, mm from the tail edge of the top; 0 = 1 in
     calibration: true,       // 100 mm square + label layer
     plateMarks: false        // the four license-plate bolt slots, engraved
   };
+
+  // String-anchor keyholes (for a floating bridge): a round hole the ball end
+  // drops through plus a narrow slot towards the neck that it slides into.
+  // Centred on the neck pocket, strings on the fretboard nut spacing
+  // (BodyBuilder.stringXs on the 1.5 in nut: 3 strings 1/2 in apart, 4 strings
+  // evenly across the nut margins).
+  var KEYHOLE = { circleMm: 8, slotMm: 2.4, slotLenMm: 9, fromTailMm: 1 * IN };
 
   var HOLE_STYLES = [
     ['none', 'None'],
@@ -468,6 +477,8 @@
       'pickupAngleDeg', 'pickupLengthMm', 'pickupWidthMm', 'pickupCornerMm'].forEach(function (k) { out[k] = Number(out[k]) || 0; });
     out.pickupScrews = out.pickupScrews === true || out.pickupScrews === 'true';
     if (!PICKUPS[out.pickup]) out.pickup = 'none';
+    out.keyholes = String(out.keyholes) === '3' ? '3' : String(out.keyholes) === '4' ? '4' : 'none';
+    out.keyholeFromTailMm = Number(out.keyholeFromTailMm) > 0 ? Number(out.keyholeFromTailMm) : KEYHOLE.fromTailMm;
     out.pickupCount = Math.max(1, Math.min(3, Math.round(out.pickupCount) || 1));
     out.calibration = !(out.calibration === false || out.calibration === 'false');
     out.plateMarks = out.plateMarks === true || out.plateMarks === 'true';
@@ -706,6 +717,34 @@
       var dph = minDist(M(H), M(plateSlots)).d;
       if (area(inter(H, grow(plateSlots, 1))) > 0.05) warnings.push('The sound hole runs into a plate bolt mark (' + dph.toFixed(1) + ' mm).');
     }
+    // ---- string-anchor keyholes (floating bridge): centred on the neck pocket, on the nut spacing
+    var KH = [], khInfo = null;
+    if (o.keyholes !== 'none') {
+      var BB = isNode ? require('./body-geometry.js') : global.BodyBuilder;
+      var nStr = o.keyholes === '4' ? 4 : 3, khXs = BB.stringXs(nStr, BB.NUT_WIDTH_MM);
+      var khY = bb[1] + o.keyholeFromTailMm, khC = 0;   // the notch (and so the pocket) is centred on x = 0
+      khXs.forEach(function (x) {
+        var one = union([circ(khC + x, khY, KEYHOLE.circleMm / 2, 48),
+          P(slotPts(khC + x, khY + KEYHOLE.slotLenMm / 2, KEYHOLE.slotLenMm + KEYHOLE.slotMm, KEYHOLE.slotMm))]);
+        KH = KH.concat(one);
+      });
+      var khAll = union(KH), khTop = khY + KEYHOLE.slotLenMm + KEYHOLE.slotMm / 2;
+      var khSpacing = khXs.length > 1 ? khXs[1] - khXs[0] : 0;
+      var khDEdge = minDist(M(khAll), M(opening)).d;
+      checks.push({ what: 'string keyholes to rim', mm: khDEdge, need: shelfW + GLUE_MARGIN_MM });
+      if (area(diff(khAll, land)) > 0.05) bad.push({ kind: 'keyhole-shelf', mm: khDEdge, msg: 'The string keyholes come within ' + khDEdge.toFixed(1) + ' mm of the rim: they should stay ' + (shelfW + GLUE_MARGIN_MM).toFixed(0) + ' mm in (the ' + shelfW.toFixed(0) + ' mm glue shelf + ' + GLUE_MARGIN_MM + ' mm). Raise "from tail" or narrow the tail.' });
+      if (area(inter(khAll, blockKeep)) > 0.05) bad.push({ kind: 'keyhole-block', mm: minDist(M(khAll), M(block)).d, msg: 'The string keyholes run into the neck block / pocket; lower "from tail".' });
+      if (H.length && (area(inter(khAll, grow(H, MIN_BRIDGE_MM))) > 0.05)) bad.push({ kind: 'keyhole-hole', mm: minDist(M(khAll), M(H)).d, msg: 'Thin wood: the string keyholes are within ' + MIN_BRIDGE_MM + ' mm of the sound hole.' });
+      if (PU.length && (area(inter(khAll, grow(PU, MIN_BRIDGE_MM))) > 0.05)) bad.push({ kind: 'keyhole-pickup', mm: minDist(M(khAll), M(PU)).d, msg: 'Thin wood: the string keyholes are within ' + MIN_BRIDGE_MM + ' mm of a pickup cutout.' });
+      if (screws.length) {
+        var dKS = Infinity;
+        screws.forEach(function (s2) { dKS = Math.min(dKS, minDist(M(khAll), [[[s2.x, s2.y]]]).d - sc.headMm / 2); });
+        checks.push({ what: 'keyholes to screw heads', mm: dKS, need: GLUE_MARGIN_MM });
+        if (dKS < GLUE_MARGIN_MM) bad.push({ kind: 'keyhole-screw', mm: dKS, msg: 'The string keyholes come within ' + Math.max(0, dKS).toFixed(1) + ' mm of a top screw head (keep ' + GLUE_MARGIN_MM + ' mm).' });
+      }
+      khInfo = { count: nStr, spacingMm: khSpacing, xs: khXs.map(function (x) { return khC + x; }), yMm: khY, fromTailMm: o.keyholeFromTailMm,
+        circleMm: KEYHOLE.circleMm, slotMm: KEYHOLE.slotMm, slotTopY: khTop };
+    }
     bad.forEach(function (b) { warnings.push(b.msg); });
 
     // ---- cut paths (kerf / press-fit compensated)
@@ -716,13 +755,15 @@
     var screwCuts = screws.map(function (s) { return circ(s.x, s.y, Math.max(0.2, sc.clearanceMm / 2 - k2), 40); });
     var puCuts = PU.length ? grow(PU, -k2) : [];
     var puScrewCuts = puScrews.map(function (q) { return circ(q.x, q.y, Math.max(0.2, q.r - k2), 32); });
-    var innerCuts = holeCuts.concat(screwCuts, puCuts, puScrewCuts);
+    var khCuts = KH.length ? grow(union(KH), -k2) : [];
+    var innerCuts = holeCuts.concat(screwCuts, puCuts, puScrewCuts, khCuts);
     var engrave = screwHeads.concat(plateSlots);
     var fb = bounds(M(finished)), cb = bounds(M(outerCut));
     return {
       options: o, warnings: warnings, checks: checks, problems: bad,
       hole: h.used, holeAreaMm2: area(H),
-      finished: M(diff(finished, union(H.concat(screwHoles, PU, puScrewPaths)))),
+      finished: M(diff(finished, union(H.concat(screwHoles, PU, puScrewPaths, KH)))),
+      keyholes: khInfo,
       pickups: pk, pickupAreaMm2: area(PU),   // the finished part (with holes), for the 3D preview
       layers: { outer: M(outerCut), inner: M(innerCuts), engrave: M(engrave) },
       sizeMm: [fb[2] - fb[0], fb[3] - fb[1]], cutSizeMm: [cb[2] - cb[0], cb[3] - cb[1]], bounds: fb, cutBounds: cb,
@@ -897,7 +938,7 @@
 
   var api = {
     DEFAULTS: DEFAULTS, HOLE_STYLES: HOLE_STYLES, PICKUPS: PICKUPS, PLATE: PLATE, MIN_BRIDGE_MM: MIN_BRIDGE_MM, GLUE_MARGIN_MM: GLUE_MARGIN_MM,
-    COLORS: COLORS, build: build, svg: svg, dxf: dxf, pdf: pdf, withDefaults: withDefaults
+    KEYHOLE: KEYHOLE, COLORS: COLORS, build: build, svg: svg, dxf: dxf, pdf: pdf, withDefaults: withDefaults
   };
   if (isNode) module.exports = api; else global.SoundBoard = api;
 })(typeof window !== 'undefined' ? window : this);
