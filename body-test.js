@@ -1973,4 +1973,28 @@ function checkTabs(r, p, tag) {
   console.log(`Body 7 ok: Tailpiece off by default and unchanged; 2.25 in wall tab with 12 mm ramps rises 1/4 in above the lip; 3 / 4 string spacing matches the 1.5 in nut; 3.175 mm holes sit 1 mm above the soundboard; 7 mm inner pad and a matching soundboard notch; strap pilot hidden in the wall; ${n} on-builds watertight`);
 }
 
+// ---- 8: soundboard string keyholes (floating bridge anchors)
+{
+  const IN = 25.4;
+  B.STYLE_KEYS.forEach(k => {
+    const meta = B.build(Object.assign({}, B.withDefaults({ style: k }))).meta;
+    const off = SB.build(meta, {}), none = SB.build(meta, { keyholes: 'none' });
+    assert.strictEqual(off.keyholes, null, `8: ${k} keyholes off by default`);
+    assert.strictEqual(off.layers.inner.length, none.layers.inner.length, `8: ${k} off adds no cuts`);
+    [['3', 3, 12.7], ['4', 4, B.stringXs(4, B.NUT_WIDTH_MM)[1] - B.stringXs(4, B.NUT_WIDTH_MM)[0]]].forEach(([opt, cnt, sp]) => {
+      const sb = SB.build(meta, { keyholes: opt }), kh = sb.keyholes;
+      assert.strictEqual(kh.count, cnt, `8: ${k} ${opt} count`);
+      assert.strictEqual(sb.layers.inner.length, off.layers.inner.length + cnt, `8: ${k} ${opt} adds one cut each`);
+      assert.ok(Math.abs(kh.xs.reduce((a, b) => a + b, 0)) < 1e-6, `8: ${k} ${opt} centred on the neck pocket`);
+      assert.ok(Math.abs(kh.spacingMm - sp) < 1e-6, `8: ${k} ${opt} nut spacing`);
+      assert.ok(Math.abs(kh.yMm - (sb.bounds[1] + IN)) < 1e-6, `8: ${k} ${opt} 1 in from the tail edge`);
+      assert.deepStrictEqual(sb.warnings, off.warnings, `8: ${k} ${opt} no new warnings`);
+      assert.ok(sb.finished.length >= off.finished.length + cnt, `8: ${k} ${opt} holes are in the finished part`);
+    });
+  });
+  const c = SB.build(B.build(B.withDefaults({ style: 'parlor' })).meta, { keyholes: '3', keyholeFromTailMm: 40 });
+  assert.ok(Math.abs(c.keyholes.fromTailMm - 40) < 1e-9, '8: custom distance from the tail');
+  console.log('Body 8 ok: string keyholes: off by default; 3 strings 1/2 in apart, 4 on the nut spacing; centred on the pocket, 1 in from the tail edge, in every style, no new warnings');
+}
+
 console.log('\nALL BODY TESTS PASSED');

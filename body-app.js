@@ -35,8 +35,8 @@
   var result = null, preview = null, jackPreview = null, jackCup = null, viewMode = 'body', timer = null, tab = 'body';
   var SB_NUM = ['holeSizeMm', 'holeXMm', 'holeYPct', 'holeCount', 'holeSpacingMm', 'holeAngleDeg', 'holeShrink', 'kerfMm', 'pressFitMm', 'neckFitMm',
     'holeMinMm', 'holeFalloff', 'holeMinHoleMm', 'holeMinWebMm', 'holePatchMarginMm', 'holePatchWidthMm', 'holePatchLengthMm',
-    'pickupCount', 'pickupYPct', 'pickupXMm', 'pickupSpacingMm', 'pickupAngleDeg', 'pickupLengthMm', 'pickupWidthMm', 'pickupCornerMm'];
-  var SB_SEL = ['soundHole', 'pickup', 'holeSide', 'holeGrid', 'holeRegion'];
+    'pickupCount', 'pickupYPct', 'pickupXMm', 'pickupSpacingMm', 'pickupAngleDeg', 'pickupLengthMm', 'pickupWidthMm', 'pickupCornerMm', 'keyholeFromTailMm'];
+  var SB_SEL = ['soundHole', 'pickup', 'keyholes', 'holeSide', 'holeGrid', 'holeRegion'];
 
   function readSB() {
     var o = {};
@@ -285,6 +285,7 @@
     $('mirror-row').hidden = sh !== 'f-slim' && sh !== 'bolt';
     $('pickup-rows').hidden = o.pickup === 'none';
     $('pickup-custom').hidden = o.pickup !== 'custom';
+    $('keyhole-rows').hidden = o.keyholes === 'none';
     var sb;
     try { sb = SBL.build(result.meta, o); } catch (e) { $('sb-warnings').hidden = false; $('sb-warnings').textContent = 'Could not draw the soundboard: ' + e.message; return; }
     result.sb = sb; result.topTris = null;
@@ -308,6 +309,9 @@
       ' mm corners, centred ' + pk.yPct.toFixed(0) + '% along' + (pk.count > 1 ? ', ' + pk.spacingMm.toFixed(0) + ' mm apart' : '') + (pk.screws ? '; ' + pk.screws.count + ' screw holes ' + pk.screws.holeMm + ' mm, ' + pk.screws.spanMm.toFixed(1) + ' mm apart' : '') +
       '; cavity ' + pk.depthFromSurfaceMm.toFixed(1) + ' mm from the top surface to the back floor (' + pk.depthUnderTopMm.toFixed(1) + ' mm under the top)' +
       (pk.overBraces.length ? ', ' + pk.overBraces.map(function (b) { return b.fromSurfaceMm.toFixed(1) + ' mm over the brace at ' + b.yPct.toFixed(0) + '%'; }).join(', ') : '') + '; needs about ' + pk.needsDepthMm + ' mm');
+    var kh = sb.keyholes;
+    $('sb-keyhole-out').textContent = !kh ? 'none' : kh.count + ' × keyhole (' + kh.circleMm + ' mm round hole, ' + kh.slotMm + ' mm slot towards the neck), centred on the neck pocket, ' +
+      (kh.spacingMm ? kh.spacingMm.toFixed(1) + ' mm (' + (kh.spacingMm / IN).toFixed(3) + '″) apart, ' : '') + kh.fromTailMm.toFixed(1) + ' mm (' + (kh.fromTailMm / IN).toFixed(2) + '″) from the tail edge';
     $('sb-warnings').hidden = !sb.warnings.length;
     $('sb-warnings').textContent = sb.warnings.join(' ');
     if (viewMode !== 'body') render(true);

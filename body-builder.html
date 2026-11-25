@@ -279,6 +279,16 @@
         Mounting-screw holes <span class="hint">(3 mm clearance, one past each end of each cutout)</span>
       </label>
     </div>
+    <label>String keyholes <span class="hint">(for a floating bridge: round hole + slot towards the neck that anchors each ball end; centred on the neck pocket, on the fretboard-nut string spacing)</span>
+      <select id="keyholes">
+        <option value="none" selected>None</option>
+        <option value="3">3 strings (½″ apart)</option>
+        <option value="4">4 strings (nut spacing)</option>
+      </select></label>
+    <div id="keyhole-rows" hidden>
+      <label>Keyholes from the tail <span class="hint">(round-hole centre to the tail edge of the top; blank = 1″)</span>
+        <span class="row"><input type="number" id="keyholeFromTailMm" value="" min="10" max="200" step="0.5" placeholder="25.4"><span class="unit">mm</span></span></label>
+    </div>
     <label>Laser kerf <span class="hint">(cut width; CO₂ on ⅛″ ply ≈ 0.15–0.2; a 5 mm panel cuts a little wider: check it with the calibration square)</span>
       <span class="row"><input type="number" id="kerfMm" value="0.18" min="0" max="0.6" step="0.01"><span class="unit">mm</span></span></label>
     <label>Press fit <span class="hint">(interference per side at the rim; 0 = exact, − = clearance)</span>
@@ -540,6 +550,7 @@
         <div><span class="k">Cut compensation</span><span class="v" id="sb-kerf-out">—</span></div>
         <div><span class="k">Sound hole</span><span class="v" id="sb-hole-out">—</span></div>
         <div><span class="k">Pickups</span><span class="v" id="sb-pickup-out">—</span></div>
+        <div><span class="k">String keyholes</span><span class="v" id="sb-keyhole-out">—</span></div>
         <div><span class="k">Clearances</span><span class="v" id="sb-check-out">—</span></div>
       </div>
       <p class="warning" id="sb-warnings" hidden></p>
