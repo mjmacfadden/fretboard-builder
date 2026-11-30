@@ -6,14 +6,15 @@
  *     on the bed with the open side on top;
  *   - an inner glue shelf running round the inside of the rim, just
  *     below its top edge, with a 45-degree tapered underside (no
- *     supports). A 1/8" (3.175 mm) plywood top drops into the rim and is
+ *     supports). A plywood top (default 5.2 mm: 1/4" home-center underlayment; set it to your
+ *     panel, e.g. 3.175 mm for 1/8" ply) drops into the rim and is
  *     glued onto the shelf, sitting flush (or a hair below) the rim edge;
  *   - an integral, solid neck block rising from the floor round the neck
  *     pocket (2.75" x 1.5", 1/4" corner radius, floor 0.9" below the top
  *     surface; the slicer does the infill), for a
  *     screw-on wooden neck, held by four wood screws up through the back
  *     floor and the block (through a back plate, or from counterbored
- *     wells with washers / ferrules);
+ *     wells for the screw heads);
  *   - optionally, an access opening in the back floor with a 45-degree
  *     tapered (countersunk) recess for a flush printed cover plate.
  *
@@ -40,15 +41,48 @@
   var isNode = typeof module !== 'undefined' && module.exports;
   var ClipperLib = isNode ? require('./vendor/clipper.js') : global.ClipperLib;
   var earcut = isNode ? require('./vendor/earcut.min.js') : global.earcut;
+  var Jack = isNode ? require('./jack.js') : global.JackHolder;
 
   var IN = 25.4;
   var S = 1000;          // Clipper works in integers: 1 unit = 1 micron
   var STEP = 0.4;        // staircase step (mm) for every printed overhang
   var BLOCK_WALL_MM = 8; // solid neck block: wall round the pocket (sides and inner end)
+  var TAB_FILLET_MM = 3;      // screw tabs: concave fillet where they meet the rim's inside face
+  var TAB_OUTER_WALL_MM = 2;  // screw tabs: rim left outside the tab pad (at least; half a thinner wall)
   var ARC_TOL = 0.03 * S;
   var FLOOR_MIN = 15;    // mm of printed block kept under the neck pocket floor
   var WALL_MIN = 2.0;    // thinnest rim wall (five 0.4 mm perimeters)
   var FLOOR_MIN_MM = 2.0; // thinnest back floor
+  // Optional tailpiece: a short raised section of the tail wall, not a
+  // full-width block. Hole and strap-pilot sizes come from a working
+  // printed tailpiece plate (57.15 x 43.42 x 3.175 mm, three 3.175 mm
+  // holes at 12.7 mm centres, and a 3.81 mm strap-button pilot).
+  var NUT_WIDTH_MM = 1.5 * IN;     // 38.1 mm: the 1.5 in neck
+  var TAIL_HOLE_MM = 3.175;        // 1/8 in, plain round string holes
+  var TAIL_HOLE_GAP_MM = 1.0;      // soundboard top to the bottom of the holes
+  var TAIL_TAB_MM = 2.25 * IN;     // 57.15 mm: flat width at full height, centred on the tail
+  var TAIL_RAMP_MM = 12;           // cosine blend each side, beyond the flat (at the lip)
+  var TAIL_RISE_MM = 0.25 * IN;    // 6.35 mm above the soundboard lip (the rim edge)
+  var TAIL_INNER_MM = 7;           // extra thickness inside the wall, for the holes and the strap pilot
+  var TAIL_NOTCH_CLEAR_MM = 0.5;   // soundboard clearance around the inner pad
+  var TAIL_STRAP_PILOT_MM = 3.81;  // the printed post's through hole (0.150 in)
+
+  // String x positions: the fretboard nut's spacing, on a 1.5 in nut.
+  // 3-string: centre on the centreline, the outer two 1/2 in away (clamped
+  // on a very narrow nut). 4-string: even spacing inside the nut's margins.
+  function stringXs(nStr, nutWidthMm) {
+    var n = nStr === 4 ? 4 : 3;
+    var wn = nutWidthMm > 0 ? nutWidthMm : NUT_WIDTH_MM;
+    var margin = Math.max(3.2, wn * 0.09);
+    var spread = wn - margin * 2;
+    var xs = [], i;
+    for (i = 0; i < n; i++) xs.push(n === 1 ? 0 : -spread / 2 + (spread * i) / (n - 1));
+    if (n === 3) {
+      var s3 = Math.min(12.7, spread / 2);
+      xs = [-s3, 0, s3];
+    }
+    return xs;
+  }
 
   // Every user-adjustable value with its default. Big dimensions are in
   // inches (like the fretboard builder), fine clearances in millimetres.
@@ -67,7 +101,7 @@
     depthIn: 3.25,           // overall body depth: back face to rim edge
     wallMm: 3.0,             // rim wall thickness
     floorMm: 3.0,            // back floor thickness
-    panelThicknessMm: 3.175, // 1/8" plywood top
+    panelThicknessMm: 5.2,   // plywood top: 1/4" home-center underlayment is about 5-5.2 mm (1/8" ply = 3.175); measure yours
     shelfAllowanceMm: 0.25,  // shelf drop below the rim edge = panel thickness + this (0 = top dead flush)
     shelfWidthMm: 7.0,       // how far the glue shelf reaches in from the wall's inside face
     shelfLipMm: 1.6,         // straight (vertical) edge of the shelf under the glue surface, above the 45-degree taper
@@ -77,13 +111,16 @@
     pocketDepthIn: 0.9,      // pocket floor below the top surface of the top panel
     pocketFitMm: 0.15,       // added to each side of the pocket width
     pocketCornerMm: 6.35,    // 1/4" radius on the pocket's two inner corners
+    pocketOpen: true,        // T-Style: the pocket is open on the cutaway side for the neck-end 45 mm (like a bolt-on electric); false = walled on both sides
+    pocketCorners: 'round',  // 'round' = pocketCornerMm radius (1/4"), 'square' = 90-degree corners
     neckBlockRibs: false,    // one brace across the body at the neck block, ladder-brace profile, the pocket shell cutting through it (off: the walls stand alone)
-    neckScrewMode: 'plate',  // 'plate' (back plate on the back face) or 'wells' (washers / ferrules)
+    neckScrewMode: 'plate',  // 'plate' (back plate on the back face) or 'wells' (counterbored for the screw heads)
     neckScrewSpanXIn: 0.875, // hole spacing across the neck
     neckScrewSpanYIn: 1.75,  // hole spacing along the neck
-    neckScrewHoleMm: 4.6,    // clearance for a #8 wood screw
-    wellDiameterMm: 16.0,
-    wellFloorMm: 25.4,       // printed block kept between the wells and the pocket floor
+    neckScrewSize: '#10',    // neck screw: '#10' (default) or '#8'; sets the clearance hole unless neckScrewHoleMm overrides it
+    neckScrewHoleMm: 0,      // clearance hole, mm; 0 = from the screw size (5.2 for #10, 4.6 for #8); a number overrides it (shown as custom)
+    wellDiameterMm: 0,      // well diameter, mm; 0 = from the screw size (head + 1 mm: 10.5 for #10, 9.4 for #8); a number overrides it
+    wellFloorMm: 0,          // well depth from the back face, mm; 0 = from the screw size (head height + 1 mm: 4.5 for #10, 4.2 for #8); a number overrides it
     plateThicknessMm: 3.0,
     screwBiteMm: 19.0,       // thread length wanted in the wooden neck
     accessPanel: false,      // cut an access opening (with a cover recess) in the back
@@ -110,18 +147,66 @@
     topScrewHead: 'pan',     // 'pan' (clearance hole + head circle marked) or 'flat' (countersunk)
     tabBossMm: 11.0,         // screw tab boss diameter: room to re-drill #4 -> #6 -> #8
     tabDepthMm: 12.0,        // full-size tab below the glue surface, before its 45-degree underside
-    bedMm: 327.66,           // 12.9"
-    bedMarginMm: 5.0,        // the body must be this much shorter / narrower than the bed
+    plateScrew: 'tap',       // license-plate style, screw-on top: 'tap' (1/4-14 plate screws into a 5.2 mm pilot) or 'insert' (M6 heat-set inserts)
+    jackHolder: false,       // Jack holder: a quarter-turn bayonet seat for a 1/4 in jack in the side wall + a separate printable cup (see jack.js)
+    jackSide: 'treble',      // 'treble' (the cutaway side on the T-Style) or 'bass'
+    jackYPct: 0,             // position along the body, % of the length from the tail; 0 = the widest point of that side
+    jackHeightMm: 19.5,      // hole centre above the back face
+    jackHoleMm: 9.7,         // cup: through hole (3/8 in bushing)
+    jackHexMm: 13.0,         // cup: nut pocket across flats (1/2 in nut)
+    jackHexDepthMm: 3.0,     // cup: nut pocket depth
+    jackFlangeMm: 26.0,      // cup: flange diameter
+    jackFlangeThickMm: 2.0,  // cup: flange thickness
+    jackBarrelMm: 21.5,      // cup: barrel diameter
+    jackBarrelLenMm: 8.5,    // cup: barrel length under the flange
+    jackFitMm: 0.2,          // radial clearance, barrel in the seat
+    jackDetentMm: 0.65,      // detent bump height in the seat (0 = none)
+    jackNutSeat: 'flat',     // 'flat' (13 mm bridge under the nut) or 'cone' (45 degree seat, longer cup, no bridge)
+    tailpiece: false,        // a 2.25 in section of the tail wall rises 1/4 in above the rim, with string holes and a hidden strap-button pilot
+    tailpieceStrings: 3,     // 3 or 4; hole spacing matches the fretboard nut on a 1.5 in neck
+    bedMm: 305,              // the print bed: Bambu H2C, RIGHT nozzle, 305 x 320 mm (bambulab.com/en/h2c/specs): X, across the printer
+    bedWidthMm: 320,         // ... and Y, front to back (0 = a square bed of bedMm). The body's long side always lies along the longer one
+    bedMarginMm: 2.0,        // TOTAL margin per axis: the body must be this much shorter / narrower than the bed (2 mm = 1 mm each side; the H2C presets use 2, the 12.9 in square preset 5)
     fitBed: true,            // scale the outline (only) down to fit the bed
+    outlineScalePct: 100,    // start from this % of the outline's own size (100 = true size; the 12.9 in T-Style drawing); "fit the bed" then only shrinks further if needed
     leftHanded: false        // mirror asymmetric outlines (cutaway on the other side)
   };
 
   // Top screws (coarse-thread wood / plastic thread-forming, no inserts):
   // pilot in the printed tab, clearance in the ply top, head diameters.
   var TOP_SCREWS = {
-    '#4': { pilotMm: 2.3, clearanceMm: 3.2, panHeadMm: 5.6, flatHeadMm: 5.7, lengthIn: 0.5 },
-    '#6': { pilotMm: 2.8, clearanceMm: 3.8, panHeadMm: 6.9, flatHeadMm: 7.1, lengthIn: 0.5 },
-    '#8': { pilotMm: 3.3, clearanceMm: 4.5, panHeadMm: 8.2, flatHeadMm: 8.4, lengthIn: 0.625 }
+    '#4': { pilotMm: 2.3, clearanceMm: 3.2, panHeadMm: 5.6, flatHeadMm: 5.7, lengthIn: 0.5, minBiteMm: 7 },
+    '#6': { pilotMm: 2.8, clearanceMm: 3.8, panHeadMm: 6.9, flatHeadMm: 7.1, lengthIn: 0.5, minBiteMm: 8 },
+    '#8': { pilotMm: 3.3, clearanceMm: 4.5, panHeadMm: 8.2, flatHeadMm: 8.4, lengthIn: 0.625, minBiteMm: 9 }
+  };
+
+  // License plate as the top: a real US plate's four holes are on a 7" x 4-3/4"
+  // pattern (centre to centre; 7" along the plate's 12" length), about 1/4"
+  // (6.35 mm) slots, held by 1/4-14 self-tapping plate screws.
+  var PLATE_PATTERN = { alongMm: 7 * 25.4, acrossMm: 4.75 * 25.4, label: 'Standard US plate pattern: 7 in x 4.75 in, 1/4 in screws' };
+  // The four plate tabs: a 20 mm boss (a 1/4-14 pilot keeps (20 - 5.2) / 2 = 7.4 mm of plastic round it,
+  // more than twice the 3.175 mm screw radius; an M6 insert 6 mm).
+  //  tap:    1/4-14 thread-forming (type AB) plate screw straight into the plastic. Major 6.35 mm, minor about 4.7 mm;
+  //          a 5.2 mm pilot engages (6.35 - 5.2) / (6.35 - 4.7) = 70% of the thread depth, the usual 60-75% for
+  //          PLA / PETG bosses (more risks splitting the boss, less strips). At least 12.7 mm (2 x D) of thread in the tab.
+  //  insert: an M6 heat-set insert (common size: 8.0 mm hole, 12.7 mm long), then an M6 machine screw; the hole runs 3 mm
+  //          past the insert for the melt and the screw tip.
+  var PLATE_SCREWS = {
+    tap: { label: '1/4-14 plate screw (self-tapping)', pilotMm: 5.2, clearanceMm: 6.5, panHeadMm: 12.7, flatHeadMm: 12.7, minBiteMm: 12.7, holeExtraMm: 1.5,
+      lengthsIn: [0.5, 0.625, 0.75, 1, 1.25] },
+    insert: { label: 'M6 heat-set insert + M6 screw', pilotMm: 8.0, clearanceMm: 6.5, panHeadMm: 10.5, flatHeadMm: 12, minBiteMm: 9, insertLenMm: 12.7, holeExtraMm: 3,
+      lengthsMm: [10, 12, 16, 20, 25] }
+  };
+  var PLATE_BOSS_MM = 20;
+
+  // Neck screws (wood screws through the back, into the neck heel): the shank
+  // diameter, the clearance hole that lets it slide without binding, and the
+  // pan-head diameter and height (wells are head + WELL_CLEAR_MM across and
+  // head height + WELL_CLEAR_MM deep from the back; no washer).
+  var WELL_CLEAR_MM = 1.0;
+  var NECK_SCREWS = {
+    '#8':  { shankMm: 4.17, holeMm: 4.6, headMm: 8.4, headHeightMm: 3.2 },
+    '#10': { shankMm: 4.83, holeMm: 5.2, headMm: 9.5, headHeightMm: 3.5 }
   };
 
   // Body style presets (generic names). Values not listed keep defaults.
@@ -145,16 +230,26 @@
       label: 'Cigar-box style',
       values: { shape: 'box', lengthIn: 12.0, widthIn: 7.0, cornerRadiusIn: 0.5, depthIn: 3.0 }
     },
-    // A standard US license plate: 12" x 6" with 1/4" corners (fits the
-    // bed at full size: 304.8 mm + the 5 mm margin < 327.66 mm). The neck
-    // goes on one short end; the 12" axis is the body length.
+    // A standard US license plate is the top: a real 12" x 6" plate with 1/4"
+    // corners drops into the opening. The length / width / corner here are the
+    // PLATE's; the opening (the rim's inside face) is the plate plus
+    // fromOpening.clearanceMm per side (its corners 1/4" + that), and the
+    // outside grows by the wall: 311.8 x 159.4 mm at the 3 mm wall, which fits
+    // the H2C right-nozzle bed (303 x 318 mm usable) at 100%. The neck goes on
+    // one short end; the 12" axis is the body length. The default top is the
+    // plate itself: 1.0 mm (0.040" aluminium, the usual plate stock; older or
+    // thinner plates of 0.032" / 0.8 mm then sit 0.2 mm lower, never proud).
     'license-plate': {
       label: 'License plate',
-      values: { shape: 'box', lengthIn: 12.0, widthIn: 6.0, cornerRadiusIn: 0.25, depthIn: 2.5 }
+      fromOpening: { clearanceMm: 0.5 },
+      values: { shape: 'box', lengthIn: 12.0, widthIn: 6.0, cornerRadiusIn: 0.25, depthIn: 2.5, panelThicknessMm: 1.0 }
     },
-    // Single-cutaway slab body traced from t-style-body-outline.svg at
-    // 12.9" long (10.52" wide). That is the whole bed, so the builder
-    // scales the outline down to fit (bed minus the margin).
+    // Single-cutaway slab body: Mike's t-style-body-outline.svg (path
+    // cls-1), uniformly scaled to 12.9" long (10.52" wide) at 100%. That is
+    // the whole of a 12.9" bed, so on the default print bed (H2C, right
+    // nozzle, 305 x 320 mm, less the 2 mm total margin = 303 x 318 mm, body
+    // length along the 320 mm side) it is scaled uniformly to fit, about 97.1%. The pocket (2.75 x 1.5 in), wall, shelf
+    // and holes stay true size; "100%" stays selectable (outlineScalePct 100, fitBed false).
     't-style': {
       label: 'T-Style',
       values: { shape: 'tstyle', lengthIn: 12.9, widthIn: 10.52, depthIn: 1.85 }
@@ -167,22 +262,24 @@
   function styleParams(key) {
     var out = {};
     Object.keys(DEFAULTS).forEach(function (k) { out[k] = DEFAULTS[k]; });
-    var st = STYLES[key];
-    if (st) Object.keys(st.values).forEach(function (k) { out[k] = st.values[k]; });
-    out.style = st ? key : 'custom';
+    var st = STYLES[key] || STYLES[DEFAULTS.style];   // an unknown or retired style (e.g. the old 'custom') -> the default preset
+    Object.keys(st.values).forEach(function (k) { out[k] = st.values[k]; });
+    out.style = STYLES[key] ? key : DEFAULTS.style;
     return out;
   }
 
-  // Which preset (if any) the given values match; 'custom' otherwise.
+  // Which preset the given values match exactly; null when the dimensions
+  // have been edited away from every preset (the style menu keeps its choice).
   function matchStyle(p) {
     for (var i = 0; i < STYLE_KEYS.length; i++) {
       var v = STYLES[STYLE_KEYS[i]].values, ok = true;
       for (var k in v) {
+        if (STYLE_FIELDS.indexOf(k) < 0) continue;   // the outline only (a preset's top thickness is a default, not part of its shape)
         if (typeof v[k] === 'number' ? Math.abs(Number(p[k]) - v[k]) > 1e-9 : p[k] !== v[k]) { ok = false; break; }
       }
       if (ok) return STYLE_KEYS[i];
     }
-    return 'custom';
+    return null;
   }
 
   function withDefaults(p) {
@@ -191,6 +288,9 @@
       out[k] = (p && p[k] !== undefined && p[k] !== null && p[k] !== '') ? p[k] : DEFAULTS[k];
       if (typeof DEFAULTS[k] === 'number') out[k] = Number(out[k]);
     });
+    // there is no free-form style: an unknown or retired one (e.g. 'custom' from
+    // an old saved setting) is labelled as the default; the shape fields given are kept
+    if (!STYLES[out.style]) out.style = DEFAULTS.style;
     return out;
   }
 
@@ -201,8 +301,11 @@
     var L = p.lengthIn * IN;
     if (p.shape === 'tstyle') return tstyleShape(p, L);
     if (p.shape === 'box') {
-      var hwb = p.widthIn * IN / 2;
-      var r = Math.max(0.5, Math.min(p.cornerRadiusIn * IN, hwb - 0.5, L / 2 - 0.5));
+      // sized from the opening (license plate: the plate's size): the outside is that plus openingGrowMm all round
+      var g = p.openingGrowMm > 0 ? p.openingGrowMm : 0;
+      L += 2 * g;
+      var hwb = p.widthIn * IN / 2 + g;
+      var r = Math.max(0.5, Math.min(p.cornerRadiusIn * IN + g, hwb - 0.5, L / 2 - 0.5));
       return { kind: 'box', L: L, hw: hwb, r: r };
     }
     var c1 = clamp(p.lowerPos, 0.05, 0.95) * L;
@@ -247,11 +350,19 @@
   // ------------------------------------------------------------------
   // T-Style: outline traced from a drawing of the single-cutaway slab
   // body (t-style-body-outline.svg, path cls-1), neck end on the right.
-  // TSTYLE_POCKET is the drawing's neck pocket marker (cls-2): its right
-  // end is the neck end and its centre line is the body's centre line.
+  // TSTYLE_POCKET is the drawing's neck pocket (the marker in the first file,
+  // the notch cut into the outline in t-style-with-pocket-and-holes.svg: same
+  // rectangle, x 748.66-964.66, y 371.43-479.43, r = 18 corners): its right
+  // end is the neck end and its centre line is the body's centre line. The
+  // builder keeps the pocket SPEC (2.75 x 1.5 in, never scaled) and anchors it
+  // to that open end and centre line; the drawing's notch is 3.01 in long
+  // (216 units) by 1.505 in wide (108 units), so the spec pocket stops 6.6 mm
+  // short of the notch's inner end.
   // ------------------------------------------------------------------
-  var TSTYLE_PATH = 'M814.57,506.07c-13.33,15.22-34.93,69.28,38.53,115.61,42.39,26.73,97.73,24.06,97.73,72.12,0,37.82-48.46,60.81-106.19,60.81-114.58-7.26-153.26-57.69-213.83-60.07-45.27-1.78-114.72,28.21-174.6,60.73-110.3,50.85-190.81,55.59-253.99,43.02-20.92-4.16-49.38-20.42-75.46-40.38-61.61-47.13-81.46-168.17-87.85-241.27-.02-.15-.03-.3-.04-.45v-177.63c.05-.63.11-1.27.16-1.92,5.2-60.3,18.96-150.47,55.37-205.37,57.51-79.17,160.36-122.54,361.81-29.68,59.88,32.52,129.33,62.51,174.6,60.73,60.57-2.38,99.25-52.82,213.83-60.07,139.08-2.37,114.68,120.45,75.54,178.14-45.65,67.29,44.49,77.21,44.49,91.04v108h-17.26l-5.22.1s-31.97-.1-64.14-.1-53.78,15.56-63.48,26.64Z';
-  var TSTYLE_POCKET = { x0: 748.67, x1: 964.67, y0: 371.43, y1: 479.43 };
+  var TSTYLE_PATH = 'M853.1,621.68c-73.46-46.33-51.86-100.39-38.53-115.61,3.9-4.46,9.57-9.64,17.1-14.25,5.91-4.83,4.98-12.39,4.98-12.39h-69.99c-9.94,0-18-8.06-18-18v-72c0-9.94,8.06-18,18-18h198c0-13.83-90.14-23.75-44.49-91.04,39.14-57.69,63.54-180.51-75.54-178.14-114.58,7.25-153.26,57.69-213.83,60.07-45.27,1.78-114.72-28.21-174.6-60.73C254.76,8.73,151.91,52.1,94.4,131.27c-36.41,54.9-50.17,145.07-55.37,205.37-.05.65-.11,1.29-.16,1.92v177.63c.01.15.02.3.04.45,6.39,73.1,26.24,194.14,87.85,241.27,26.08,19.96,54.54,36.22,75.46,40.38,63.18,12.57,143.69,7.83,253.99-43.02,59.88-32.52,129.33-62.51,174.6-60.73,60.57,2.38,99.25,52.81,213.83,60.07,57.73,0,106.19-22.99,106.19-60.81,0-48.06-55.34-45.39-97.73-72.12Z';
+  var TSTYLE_POCKET = { x0: 748.66, x1: 964.66, y0: 371.43, y1: 479.43 };
+  // where the cutaway side of the notch ends: the outline's curve leaves the notch edge at x = 836.65
+  var TSTYLE_OPEN_X = 836.65;
 
   // SVG path (M/L/H/V/C/S/Z, absolute or relative) -> points, curves
   // flattened to n segments each
@@ -288,7 +399,7 @@
   var tstyleRaw = null;
   function tstyleDrawing() {
     if (tstyleRaw) return tstyleRaw;
-    var pts = flattenPath(TSTYLE_PATH, 16), x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    var pts = flattenPath(TSTYLE_PATH, 48), x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     pts.forEach(function (q) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
     tstyleRaw = { pts: pts, x0: x0, x1: x1, y0: y0, y1: y1 };
     return tstyleRaw;
@@ -319,35 +430,50 @@
     // builder axes: y = along the body from the tail, x = across, +x = treble
     // (the drawing's +y, below the pocket, is the cutaway side)
     var raw = r.pts.map(function (q) { return [mir * (q[1] - yc) * sx, (q[0] - r.x0) * sy]; });
-    // Close the neck end. The drawing's neck end is the 1.5"-wide tongue the
-    // neck sits on (the pocket marker's end); a printed rim needs a wall
-    // round the pocket, so:
-    //  - bass side: a straight edge from the bass horn to the neck end
-    //    (convex hull of the outline near the neck end, bass side only),
-    //  - treble side: a wall beside the pocket, straight along it, as wide
-    //    pocket + wall + the glue shelf's reach (so the top panel still
-    //    has a glue seat there); the cutaway curve is unchanged outside it.
-    //  The pocket, wall and shelf are true size: when the outline is
-    //  scaled down to fit the bed this closure is not.
+    // The drawing's outline has the neck pocket cut into it as a notch: its
+    // bass-side edge runs the notch's whole length, but on the cutaway
+    // (treble) side the edge only runs from the notch's inner end to
+    // x = 836.65, where the outline curves away into the cutaway, so that side
+    // of the pocket is open for the neck-end half, like a bolt-on electric.
+    // The builder needs the pocket area to be body (the block and floor are
+    // under it; the pocket is cut out of it afterwards), so the notch is
+    // filled with a rectangle exactly the width of the pocket (spec pocket
+    // 2.75 in long, the notch is 3.01 in: filled out to his inner end too).
+    // Beyond the cutaway's end the rectangle's edge is the outline's edge
+    // (nothing beside the pocket: open side). A printed wall needs 3 mm on the
+    // bass side where his curve runs out to nothing at the neck end, so that
+    // side gets a wall strip. The pocket, wall and shelf are true size.
     var pocketHalf = (p.pocketWidthIn !== undefined ? p.pocketWidthIn : DEFAULTS.pocketWidthIn) * IN / 2 +
       (p.pocketFitMm !== undefined ? p.pocketFitMm : DEFAULTS.pocketFitMm);
     var pl = (p.pocketLengthIn !== undefined ? p.pocketLengthIn : DEFAULTS.pocketLengthIn) * IN;
     var wallT = p.wallMm !== undefined ? p.wallMm : DEFAULTS.wallMm;
-    var shelfW = p.shelfWidthMm !== undefined ? p.shelfWidthMm : DEFAULTS.shelfWidthMm;
-    var side = pocketHalf + wallT + Math.max(6.7, shelfW);
-    var bassS = -mir;                                              // sign of x on the bass side
-    var near = raw.filter(function (q) { return q[1] >= L - 0.2 * L && q[0] * bassS >= -side; });
-    near.push([0, L], [-bassS * side, L], [0, L - 0.2 * L]);
-    var hull = convexHull(near.map(function (q) { return [q[0] * bassS < 0 ? -bassS * Math.min(side, Math.abs(q[0])) : q[0], q[1]]; }));
-    var wallRect = [[-side, L - pl - side], [side, L - pl - side], [side, L], [-side, L]];
-    var poly = tstyleUnion([raw, hull, wallRect]);
+    var side = pocketHalf + wallT;
+    var notchIn = L - (P.x1 - P.x0) * sy;                         // his notch's inner end
+    var fillRect = [[-pocketHalf, Math.min(notchIn, L - pl) - 0.01], [pocketHalf, Math.min(notchIn, L - pl) - 0.01], [pocketHalf, L], [-pocketHalf, L]];
+    // bass side (the side opposite the cutaway) wall strip, from the pocket's inner end to the neck end
+    var bs = -mir, notchHalf = (P.y1 - P.y0) / 2 * sx, bassOut = Math.max(side, notchHalf + 0.05);   // (a pocket narrower than his notch must not leave a slit beside it)
+    var wallRect = [[bs * pocketHalf, L - pl - wallT], [bs * bassOut, L - pl - wallT], [bs * bassOut, L], [bs * pocketHalf, L]];
+    var parts = [raw, fillRect, wallRect];
+    // cutaway side, closed part: the notch's own straight wall (x = notchHalf, from his inner end to the opening); a narrower pocket would leave a
+    // slit between it and the pocket, so that is filled; a wider pocket simply cuts into the wall
+    var openOn = !(p.pocketOpen === false || p.pocketOpen === 'false' || p.pocketOpen === 0);
+    var openY = L - (P.x1 - TSTYLE_OPEN_X) * sy;   // (his opening point: the notch wall ends where the outline curves away)
+    if (notchHalf > pocketHalf) parts.push([[mir * (pocketHalf - 0.01), Math.min(notchIn, L - pl) - 0.01], [mir * (notchHalf + 0.05), Math.min(notchIn, L - pl) - 0.01], [mir * (notchHalf + 0.05), openY], [mir * (pocketHalf - 0.01), openY]]);
+    // a short pocket would leave only a few mm of closed wall (pocket 2.0 in: 5.5 mm), which is too short to be a wall: keep at least 12 mm
+    var minClosed = 12, closedEnd = L - pl + minClosed;
+    if (openOn && closedEnd > openY) parts.push([[mir * (pocketHalf - 0.01), Math.min(notchIn, L - pl) - 0.01], [mir * Math.max(side, notchHalf + 0.05), Math.min(notchIn, L - pl) - 0.01],
+      [mir * Math.max(side, notchHalf + 0.05), closedEnd], [mir * (pocketHalf - 0.01), closedEnd]]);
+    if (!openOn) { var cw = Math.max(side, notchHalf + 0.05), cy0 = Math.min(notchIn, L - pl - wallT) - 0.01; parts = [raw, [[-cw, cy0], [cw, cy0], [cw, L], [-cw, L]]]; }   // closed: one wall rectangle each side, the notch filled flat
+    var poly = tstyleUnion(parts);
+    if (openOn && closedEnd > openY) openY = closedEnd;   // (the wall rectangle above runs on to there)
+    if (!openOn) openY = undefined;
     // c1: where the lower bout is widest (the sides run straight there)
     var c1 = 0, wBest = 0;
     for (var yy = 0.1 * L; yy < 0.6 * L; yy += 0.5) {
       var ww = polyHalfWidth(poly, yy, 'left') + polyHalfWidth(poly, yy, 'right');
       if (ww > wBest) { wBest = ww; c1 = yy; }
     }
-    return { kind: 'tstyle', L: L, W: W, poly: poly, c1: c1, side: side, raw: raw, scale: [sx, sy],
+    return { kind: 'tstyle', L: L, W: W, poly: poly, c1: c1, side: side, raw: raw, scale: [sx, sy], openFromY: openOn ? openY : undefined,
       cutawaySide: p.leftHanded ? 'left' : 'right' };
   }
   function tstyleUnion(paths) {
@@ -873,6 +999,74 @@
     });
   }
 
+  // Put every vertex of `from` that lies (within `tol` microns) on an edge of `into`
+  // onto that edge (a vertex is added to the edge's path). Neighbouring slabs
+  // then share the same vertices wherever their straight edges overlap, so
+  // the mesher sees no T-junction a micron or two off. Returns the new `into`.
+  function stitchOnto(from, into, tol) {
+    var CELL = 4000, grid = new Map(), adds = into.map(function () { return {}; });
+    into.forEach(function (path, ip) {
+      var n = path.length;
+      for (var i = 0; i < n; i++) {
+        var p = path[i], q = path[(i + 1) % n];
+        var cx0 = Math.floor((Math.min(p.X, q.X) - tol) / CELL), cx1 = Math.floor((Math.max(p.X, q.X) + tol) / CELL);
+        var cy0 = Math.floor((Math.min(p.Y, q.Y) - tol) / CELL), cy1 = Math.floor((Math.max(p.Y, q.Y) + tol) / CELL);
+        for (var cx = cx0; cx <= cx1; cx++) for (var cy = cy0; cy <= cy1; cy++) {
+          var key = cx + ',' + cy, lst = grid.get(key);
+          if (!lst) { lst = []; grid.set(key, lst); }
+          lst.push([ip, i]);
+        }
+      }
+    });
+    var have = new Set();
+    into.forEach(function (path) { path.forEach(function (q) { have.add(q.X + ',' + q.Y); }); });
+    var done = new Set();
+    from.forEach(function (path) {
+      path.forEach(function (v) {
+        var vk = v.X + ',' + v.Y;
+        if (have.has(vk) || done.has(vk)) return;
+        var lst = grid.get(Math.floor(v.X / CELL) + ',' + Math.floor(v.Y / CELL));
+        if (!lst) return;
+        for (var m = 0; m < lst.length; m++) {
+          var ip = lst[m][0], i = lst[m][1], pa = into[ip], p = pa[i], q = pa[(i + 1) % pa.length];
+          var ex = q.X - p.X, ey = q.Y - p.Y, L2 = ex * ex + ey * ey;
+          if (!L2) continue;
+          var t = ((v.X - p.X) * ex + (v.Y - p.Y) * ey) / L2;
+          if (t <= 1e-6 || t >= 1 - 1e-6) continue;
+          var dx = p.X + ex * t - v.X, dy = p.Y + ey * t - v.Y;
+          if (dx * dx + dy * dy > tol * tol) continue;
+          (adds[ip][i] = adds[ip][i] || []).push([t, { X: v.X, Y: v.Y }]);
+          done.add(vk);
+          break;
+        }
+      });
+    });
+    return into.map(function (path, ip) {
+      var a = adds[ip], out = [];
+      path.forEach(function (q, i) {
+        out.push(q);
+        (a[i] || []).sort(function (m, n) { return m[0] - n[0]; }).forEach(function (c) { out.push(c[1]); });
+      });
+      return out;
+    });
+  }
+  function stitchSlabs(regs, tol) {
+    tol = tol || 3;
+    var out = regs.slice(), k, sweep, n = 0;
+    function count() { var c = 0; out.forEach(function (r) { r.forEach(function (p) { c += p.length; }); }); return c; }
+    for (k = 0; k + 1 < out.length; k++) {
+      var m = mutualSplit(out[k], out[k + 1]);   // where the two outlines cross, both get the point
+      out[k] = m[0]; out[k + 1] = m[1];
+    }
+    for (sweep = 0; sweep < 4; sweep++) {
+      var before = count();
+      for (k = 0; k + 1 < out.length; k++) { out[k + 1] = stitchOnto(out[k], out[k + 1], tol); out[k] = stitchOnto(out[k + 1], out[k], tol); }
+      for (k = out.length - 2; k >= 0; k--) { out[k] = stitchOnto(out[k + 1], out[k], tol); out[k + 1] = stitchOnto(out[k], out[k + 1], tol); }
+      if (count() === before) break;
+    }
+    return out;
+  }
+
   // Insert the crossing points of every edge of `a` with every edge of
   // `b` (paths, integer microns) into both, rounded once, so later
   // booleans meet at shared vertices instead of inventing (and rounding)
@@ -957,9 +1151,138 @@
   }
 
   // ------------------------------------------------------------------
+  // The Jack holder's cup: a separate part, printed flange face down (the
+  // bed), axis vertical. Slabs from the flange face (h = 0) up to the
+  // closed end. Plan axes: X = u (to the right seen from outside), Y = -v.
+  // ------------------------------------------------------------------
+  function jackPoly(pts) {      // [[x, y]...] -> Clipper path, positive orientation
+    var p = toPath(pts);
+    if (ClipperLib.Clipper.Area(p) < 0) p.reverse();
+    return p;
+  }
+  function jackDisc(r) { return [jackPoly(Jack.arcPts(r, 0, 2 * Math.PI).slice(0, -1))]; }
+  function buildJackCup(input) {
+    var d = Jack.design(input || {});
+    var Hc = d.cupHeightMm, tf = d.flangeThickMm;
+    var hBore = Hc - d.hexTopY, hHexEnd = Hc - d.plateMm, hLb0 = tf + d.lugRootMm;
+    var hexR = d.hexMm / Math.sqrt(3), hexPts = [];
+    for (var i = 0; i < 6; i++) hexPts.push([hexR * Math.cos(i * Math.PI / 3), hexR * Math.sin(i * Math.PI / 3)]);
+    var hex = [jackPoly(hexPts)];
+    // levels: a 0.4 mm grid plus every feature height
+    var feat = [0, tf, hLb0, hLb0 + d.lugHeightMm, hLb0 + d.lugThickMm, hBore, hHexEnd, Hc];
+    if (d.coneMm) feat.push(hHexEnd + d.coneMm - 0);
+    var all = feat.slice();
+    for (var g = 0.4; g < Hc - 0.04; g += 0.4) all.push(g);
+    all = all.filter(function (h) { return h >= -1e-9 && h <= Hc + 1e-9; }).sort(function (a, b) { return a - b; });
+    var lv = [];
+    all.forEach(function (h) {
+      var isF = feat.some(function (f) { return Math.abs(f - h) < 1e-9; });
+      if (lv.length && h - lv[lv.length - 1] < 0.04) { if (isF) lv[lv.length - 1] = h; return; }
+      lv.push(h);
+    });
+    var riAt = function (h) { return d.boreMm[1] / 2 - (d.boreMm[1] - d.boreMm[0]) / 2 * Math.min(1, h / d.boreLenMm); };
+    var levels = lv.map(function (h) { return Math.round(h * S); }), regions = [], k;
+    var lugSectors = function (extent) {
+      // parallel sides (straight lines at x = +-w, so the same line at every level), the outer face an arc
+      var w = d.lugWidthMm / 2, r = d.rBarrel + extent;
+      return d.entry.map(function (e) {
+        var sg = Math.sin(e) > 0 ? 1 : -1, pts = [[-w, sg * (d.rBarrel - 0.8)]], a0 = Math.asin(w / r), n = 8, i2;
+        for (i2 = 0; i2 <= n; i2++) { var aa = Math.PI / 2 + a0 - 2 * a0 * i2 / n; pts.push([r * Math.cos(aa), sg * r * Math.sin(aa)]); }
+        pts.push([w, sg * (d.rBarrel - 0.8)]);
+        return jackPoly(pts.map(function (q) { return [q[0], -q[1]]; }));
+      });
+    };
+    // the lugs' straight sides cross the barrel circle: put those points on the circle once, for every level
+    var barrelDisc = mutualSplit(jackDisc(d.rBarrel), lugSectors(d.lugHeightMm))[0];
+    var flangeDisc = jackDisc(d.rFlange);
+    for (k = 0; k + 1 < lv.length; k++) {
+      var h0 = lv[k], h1 = lv[k + 1], hm = (h0 + h1) / 2;
+      var outer = hm < tf ? flangeDisc : barrelDisc;
+      if (hm > hLb0 && hm < hLb0 + d.lugThickMm) outer = union(outer, lugSectors(Math.min(d.lugHeightMm, h1 - hLb0)));
+      var voidR;
+      if (hm < hBore) voidR = jackDisc(riAt(h1));
+      else if (hm < hHexEnd) voidR = union(hex, jackDisc(Math.max(0.1, riAt(hBore) - (h1 - hBore))));
+      else if (d.coneMm && hm < hHexEnd + d.coneMm) voidR = union(offset(hex, -(h1 - hHexEnd)), jackDisc(d.holeMm / 2));
+      else voidR = jackDisc(d.holeMm / 2);
+      regions.push(diff(outer, voidR));
+    }
+    regions = stitchSlabs(tidy(regions, [], [], 3), 3);
+    var tris = meshSlabs(levels, regions);
+    var num = Jack.numbers(d, 3);
+    return {
+      tris: tris, levels: levels, regions: regions, design: d,
+      meta: {
+        heightMm: Hc, flangeMm: d.flangeMm, flangeThickMm: tf, barrelMm: d.barrelMm, barrelLenMm: d.barrelLenMm, holeMm: d.holeMm,
+        hexMm: d.hexMm, hexDepthMm: d.hexDepthMm, nutSeat: d.nutSeat, coneMm: d.coneMm,
+        lugs: { count: d.nLug, widthMm: d.lugWidthMm, heightMm: d.lugHeightMm, outerDiaMm: 2 * d.rLug, rootFromFlangeMm: d.lugRootMm, thickMm: d.lugThickMm, anglesDeg: d.entry.map(function (e) { return e / Jack.DEG; }), undersideDeg: 45 },
+        bridges: d.nutSeat === 'flat' ? [{ what: 'nut seat', z: hHexEnd, spanMm: d.hexMm }] : [],
+        numbers: num,
+        volumeCm3: regions.reduce(function (a, r, i) { return a + areaMm2(r) * (lv[i + 1] - lv[i]); }, 0) / 1000
+      }
+    };
+  }
+
+  // ------------------------------------------------------------------
   // Build everything
   // ------------------------------------------------------------------
+  // Every mesh edge shared by exactly two triangles, in opposite directions.
+  function meshBadEdges(tris) {
+    function key(i) { return Math.round(tris[i] * 1e4) + ',' + Math.round(tris[i + 1] * 1e4) + ',' + Math.round(tris[i + 2] * 1e4); }
+    var E = new Map(), bad = 0, i, e;
+    for (i = 0; i < tris.length; i += 9) {
+      var v = [key(i), key(i + 3), key(i + 6)];
+      for (e = 0; e < 3; e++) {
+        var a = v[e], b = v[(e + 1) % 3], k = a < b ? a + '|' + b : b + '|' + a, r = E.get(k);
+        if (!r) { r = [0, 0]; E.set(k, r); }
+        r[0]++; r[1] += a < b ? 1 : -1;
+      }
+    }
+    E.forEach(function (r) { if (r[0] !== 2 || r[1] !== 0) bad++; });
+    return bad;
+  }
+
+  // Screw-top tabs can, on an odd outline, cross the rim at a grazing angle
+  // and leave a micron-sized seam in the mesh. If that happens, slide the tabs
+  // a fraction of a millimetre along the rim and rebuild (the seam moves or
+  // goes away); the geometry is otherwise identical.
   function build(input) {
+    var r = buildOnce(input, 0, 0);
+    if (!meshBadEdges(r.body)) return r;
+    var i, r2, nudges = [0.13, 0.31, 0.47, 0.71, 0.89, 1.37];
+    if (r.meta.screwTop) for (i = 0; i < nudges.length; i++) {
+      r2 = buildOnce(input, nudges[i], 0);
+      if (r2.meta.screwTop && !meshBadEdges(r2.body)) { r2.meta.screwTop.nudgedMm = nudges[i]; return r2; }
+    }
+    // The jack holder's flat or boss can also meet the side wall at a grazing angle (seen on the T-Style cutaway side): slide the
+    // holder along the side by a fraction of a millimetre (the seam moves or goes away; the holder is otherwise identical)
+    if (r.meta.jack && r.meta.jack.on) {
+      var jn = [0.07, -0.07, 0.17, -0.17, 0.29, -0.29, 0.43, -0.43, 0.61, -0.61];
+      for (i = 0; i < jn.length; i++) {
+        r2 = buildOnce(input, 0, 0, jn[i]);
+        if (r2.meta.jack && r2.meta.jack.on && !meshBadEdges(r2.body)) { r2.meta.jack.nudgedMm = jn[i]; return r2; }
+      }
+      // with the screw tabs on as well, the two seams can be independent: try the two nudges together
+      if (r.meta.screwTop) for (i = 0; i < 4; i++) {
+        r2 = buildOnce(input, nudges[i], 0, jn[i]);
+        if (r2.meta.jack && r2.meta.jack.on && r2.meta.screwTop && !meshBadEdges(r2.body)) { r2.meta.jack.nudgedMm = jn[i]; r2.meta.screwTop.nudgedMm = nudges[i]; return r2; }
+      }
+    }
+    // Rarely the neck block's outer wall crosses the rim at a grazing angle
+    // (an odd pocket size on a curvy outline): make the block wall a few
+    // microns thicker (0.011-0.037 mm; the slicer can't tell) and rebuild.
+    var jit = [0.011, 0.023, 0.037, 0.053, 0.071, 0.13, 0.21, 0.33, 0.47];   // (the last few: still well under a nozzle width)
+    for (i = 0; i < jit.length; i++) {
+      r2 = buildOnce(input, 0, jit[i]);
+      if (!meshBadEdges(r2.body)) { r2.meta.neckBlock.jitterMm = jit[i]; return r2; }
+    }
+    // Still not clean (seen only for a very small T-Style pocket, about 1.25 x 2.0 in, where the block's rounded corner meets the cutaway
+    // curve at a grazing angle): hand the mesh back but say so
+    if (r.meta.jack && r.meta.jack.on) r.warnings.push('The mesh has open edges where the jack holder meets the side (a bayonet slot meets the side wall at a grazing angle). Move the jack holder along the side by 1 mm or more, or change its height, before slicing.');
+    else if (r.meta.shape === 'tstyle') r.warnings.push('The mesh has open edges at this pocket size (' + (+(input.pocketWidthIn || DEFAULTS.pocketWidthIn)).toFixed(2) + ' x ' + (+(input.pocketLengthIn || DEFAULTS.pocketLengthIn)).toFixed(2) + ' in on the T-Style, where the block corner meets the cutaway curve at a grazing angle). Change the pocket width or length by 0.1 in or more before slicing.');
+    return r;
+  }
+
+  function buildOnce(input, tabNudge, blockJitter, jackNudge) {
     var p = withDefaults(input);
     p.accessPanel = p.accessPanel === true || p.accessPanel === 'true' || p.accessPanel === 1;
     p.fitBed = !(p.fitBed === false || p.fitBed === 'false' || p.fitBed === 0);
@@ -968,8 +1291,15 @@
     p.neckBlockRibs = bool(p.neckBlockRibs);
     p.ladderBraces = !(p.ladderBraces === false || p.ladderBraces === 'false' || p.ladderBraces === 0);
     p.screwTop = bool(p.screwTop);
+    p.jackHolder = bool(p.jackHolder);
+    p.tailpiece = bool(p.tailpiece);
+    p.tailpieceStrings = (p.tailpieceStrings === 4 || p.tailpieceStrings === '4') ? 4 : 3;
+    if (p.jackSide !== 'bass') p.jackSide = 'treble';
+    if (p.jackNutSeat !== 'cone') p.jackNutSeat = 'flat';
+    p.pocketOpen = !(p.pocketOpen === false || p.pocketOpen === 'false' || p.pocketOpen === 0);
     if (!TOP_SCREWS[p.topScrewSize]) p.topScrewSize = '#4';
     if (p.topScrewHead !== 'flat') p.topScrewHead = 'pan';
+    if (!PLATE_SCREWS[p.plateScrew]) p.plateScrew = 'tap';
     var warnings = [];
     if (!(p.wallMm >= WALL_MIN)) { warnings.push('Walls thinner than ' + WALL_MIN + ' mm are too weak; using ' + WALL_MIN + ' mm.'); p.wallMm = WALL_MIN; }
     if (!(p.floorMm >= FLOOR_MIN_MM)) { warnings.push('Back floor thinner than ' + FLOOR_MIN_MM + ' mm is too weak; using ' + FLOOR_MIN_MM + ' mm.'); p.floorMm = FLOOR_MIN_MM; }
@@ -979,19 +1309,31 @@
     p.topFitMm = clamp(p.topFitMm, 0, 1.5);
 
     // ---- outline, scaled (outline only) to fit the bed
-    var bedLimit = p.bedMm - p.bedMarginMm;
+    var bedA = Math.max(p.bedMm, p.bedWidthMm > 0 ? p.bedWidthMm : p.bedMm), bedB = Math.min(p.bedMm, p.bedWidthMm > 0 ? p.bedWidthMm : p.bedMm);
+    var bedLimit = bedA - p.bedMarginMm, bedLimitB = bedB - p.bedMarginMm;
+    // the longer side of the body lies along the longer side of the bed
+    function fitFactor(sz) { return Math.min(bedLimit / Math.max(sz[0], sz[1]), bedLimitB / Math.min(sz[0], sz[1])); }
+    // a style sized from its opening (license plate): the rim's inside face is the given size plus the clearance
+    var fromOpening = STYLES[p.style] && STYLES[p.style].fromOpening && p.shape === 'box' ? STYLES[p.style].fromOpening : null;
+    p.openingGrowMm = fromOpening ? fromOpening.clearanceMm + p.wallMm : 0;
     var scale = 1, sh = shapeOf(p), pts = outlinePoints(sh), size = outlineSize(pts);
     var natural = size.slice();
+    var pct = clamp(isFinite(+p.outlineScalePct) && +p.outlineScalePct > 0 ? +p.outlineScalePct : 100, 20, 150) / 100;
+    if (Math.abs(pct - 1) > 1e-9) { scale = pct; sh = shapeOf(scaledParams(p, scale)); pts = outlinePoints(sh); size = outlineSize(pts); }
     if (p.fitBed) {
-      for (var it = 0; it < 8 && Math.max(size[0], size[1]) > bedLimit; it++) {
-        scale *= bedLimit / Math.max(size[0], size[1]) * (1 - 1e-6);
+      for (var it = 0; it < 8 && fitFactor(size) < 1; it++) {
+        scale *= fitFactor(size) * (1 - 1e-6);
         sh = shapeOf(scaledParams(p, scale)); pts = outlinePoints(sh); size = outlineSize(pts);
       }
     }
-    var fitsBed = Math.max(size[0], size[1]) <= bedLimit + 1e-6;
+    var fitsBed = Math.max(size[0], size[1]) <= bedLimit + 1e-6 && Math.min(size[0], size[1]) <= bedLimitB + 1e-6;
     if (!fitsBed) {
-      warnings.push('The body (' + (size[1] / IN).toFixed(2) + '″ × ' + (size[0] / IN).toFixed(2) + '″) does not fit the ' +
-        (p.bedMm / IN).toFixed(2) + '″ bed with a ' + p.bedMarginMm + ' mm margin' + (p.fitBed ? '.' : ': turn on "scale to fit the bed".'));
+      var bedTxt = bedA === bedB ? (bedA / IN).toFixed(2) + '″ (' + bedA.toFixed(1) + ' mm)' : bedA.toFixed(0) + ' × ' + bedB.toFixed(0) + ' mm';
+      var okMargin = Math.max(0, Math.min(bedA - Math.max(size[0], size[1]), bedB - Math.min(size[0], size[1])));
+      warnings.push('The body (' + (size[1] / IN).toFixed(2) + '″ × ' + (size[0] / IN).toFixed(2) + '″, ' + size[1].toFixed(1) + ' × ' + size[0].toFixed(1) + ' mm) does not fit the ' + bedTxt +
+        ' bed with a ' + p.bedMarginMm + ' mm margin: it needs ' + (Math.max(size[0], size[1]) + p.bedMarginMm).toFixed(1) + ' × ' + (Math.min(size[0], size[1]) + p.bedMarginMm).toFixed(1) + ' mm.' +
+        (p.fitBed ? '' : ' Options: set the bed margin to ' + okMargin.toFixed(1) + ' mm or less (it then fits the bed, with no brim room), print on a bigger bed, or set the outline size to "fit the bed" (' +
+          (100 * scale * fitFactor(size)).toFixed(1) + '% of the drawing, ' + (size[1] * fitFactor(size) / IN).toFixed(2) + '″ long).'));
     }
     var L = sh.L;
 
@@ -1010,28 +1352,43 @@
     var zTaper0 = zShelf - lip - sw;   // where the 45-degree taper meets the wall
     var zF = topSurf - pocketDepth;    // pocket floor
 
+    // ---- optional tailpiece (sizes; the footprint is built once I exists)
+    var tpOn = p.tailpiece, tpN = p.tailpieceStrings, tpXs = stringXs(tpN, NUT_WIDTH_MM);
+    var tpHoleR = TAIL_HOLE_MM / 2, tpGap = TAIL_HOLE_GAP_MM;
+    var zHole = topSurf + tpGap + tpHoleR;
+    var zTail = D + TAIL_RISE_MM;            // top of the tab, 1/4 in above the rim / lip
+    var tpPilotR = TAIL_STRAP_PILOT_MM / 2;
+    var zStrap = clamp((p.floorMm + zShelf) / 2,
+      p.floorMm + tpPilotR + 2, zShelf - tpPilotR - 2);
+
     // ---- neck pocket and block (true size, never scaled)
     var ph = p.pocketWidthIn * IN / 2 + p.pocketFitMm, pl = p.pocketLengthIn * IN;
-    var pr = clamp(p.pocketCornerMm, 0, ph - 0.5);
+    var pr = p.pocketCorners === 'square' ? 0 : clamp(p.pocketCornerMm, 0, ph - 0.5);
     if (pr < 0.5) pr = 0;                   // a sub-0.5 mm radius is a square corner
     // solid neck block: the pocket plus BLOCK_WALL_MM all round (sides and
     // inner end), floor to shelf; the slicer does the infill
-    var tw = BLOCK_WALL_MM, ew = BLOCK_WALL_MM;
+    var tw = BLOCK_WALL_MM + (blockJitter || 0), ew = BLOCK_WALL_MM + (blockJitter || 0);
     var yP0 = L - pl;                       // inner end of the pocket
     var yS0 = yP0 - ew;                     // outer face of the shell's end wall
     var xs = ph + tw;                       // outer face of the shell's side walls
     var prO = pr > 0 ? pr + tw : 0;         // radius of the shell's outer corners
     if (yS0 < L * 0.4) warnings.push('The neck block reaches past 60% of the body length; check the pocket length.');
-    var sxs = p.neckScrewSpanXIn * IN / 2, sys = p.neckScrewSpanYIn * IN / 2, yc = L - pl / 2, hr = p.neckScrewHoleMm / 2;
+    var nsz = NECK_SCREWS[p.neckScrewSize] ? p.neckScrewSize : '#10', nsd = NECK_SCREWS[nsz];
+    var neckHoleMm = isFinite(+p.neckScrewHoleMm) && +p.neckScrewHoleMm > 0 ? clamp(+p.neckScrewHoleMm, 2, 12) : nsd.holeMm;
+    var neckSizeLabel = Math.abs(neckHoleMm - nsd.holeMm) < 0.005 ? nsz : 'custom';
+    var wellDia = isFinite(+p.wellDiameterMm) && +p.wellDiameterMm > 0 ? clamp(+p.wellDiameterMm, 6, 25) : nsd.headMm + WELL_CLEAR_MM;
+    var wellDepth = isFinite(+p.wellFloorMm) && +p.wellFloorMm > 0 ? clamp(+p.wellFloorMm, 2, 40) : nsd.headHeightMm + WELL_CLEAR_MM;
+    var sxs = p.neckScrewSpanXIn * IN / 2, sys = p.neckScrewSpanYIn * IN / 2, yc = L - pl / 2, hr = neckHoleMm / 2;
     var holes = [[-sxs, yc - sys], [sxs, yc - sys], [-sxs, yc + sys], [sxs, yc + sys]];
     if (sxs + hr > ph - 1 || sys + hr > pl / 2 - 1) warnings.push('The neck screw holes come within 1 mm of the pocket walls; tighten the hole spacing.');
-    var wells = p.neckScrewMode === 'wells', zWell = zF - p.wellFloorMm;
-    if (wells && zWell < 3) {
-      warnings.push('No room for screw wells (the block under the pocket is only ' + zF.toFixed(1) + ' mm and the wells keep ' +
-        p.wellFloorMm + ' mm of it); using a back plate instead.');
+    var wells = p.neckScrewMode === 'wells', zWell = wellDepth;
+    if (wells && zWell >= zF - 1) {
+      warnings.push('No room for screw wells (the block under the pocket is only ' + zF.toFixed(1) + ' mm and the wells need ' +
+        wellDepth.toFixed(1) + ' mm); using a back plate instead.');
       wells = false;
     }
-    if (wells && 2 * sxs < p.wellDiameterMm + 1) warnings.push('The screw wells overlap across the neck; use a smaller well or wider hole spacing.');
+    if (neckHoleMm < nsd.shankMm + 0.2 && neckSizeLabel === 'custom') warnings.push('The neck screw clearance hole (' + neckHoleMm.toFixed(1) + ' mm) is barely bigger than a ' + nsz + ' shank (' + nsd.shankMm + ' mm); the screw may bind.');
+    if (wells && 2 * sxs < wellDia + 1) warnings.push('The screw wells overlap across the neck; use a smaller well or wider hole spacing.');
 
     // ---- 2D regions (microns). Curves are presplit at every straight
     // cut line so booleans never invent crossing points.
@@ -1040,12 +1397,40 @@
     // ---- screw-on top: tab sizes (placed further down, once the braces are known)
     var tScrew = TOP_SCREWS[p.topScrewSize], tabR = clamp(p.tabBossMm, 8, 16) / 2;
     var tabC = tabR + 0.5;                 // hole centre in from the rim's inside face
-    var tabDepth = clamp(p.tabDepthMm, 6, 30), tabHole = tabDepth - 1;
     var tabOn = p.screwTop;
+    // license plate: the plate is the top, so exactly four tabs on its hole pattern, centred on the outline
+    var plateTop = p.screwTop && p.style === 'license-plate' && sh.kind === 'box', plateXY = null, screwLabel = p.topScrewSize;
+    if (plateTop) {
+      tScrew = PLATE_SCREWS[p.plateScrew]; tabR = PLATE_BOSS_MM / 2; screwLabel = tScrew.label;
+      tabC = sh.hw - p.wallMm - PLATE_PATTERN.acrossMm / 2;
+      plateXY = [[1, -1], [1, 1], [-1, 1], [-1, -1]].map(function (q) { return [q[0] * PLATE_PATTERN.acrossMm / 2, L / 2 + q[1] * PLATE_PATTERN.alongMm / 2]; });
+      // the tabs must sit on the straight long sides (clear of the corners), the holes inside the cavity
+      if (tabC < 3 || L / 2 - PLATE_PATTERN.alongMm / 2 - tabR - TAB_FILLET_MM < p.wallMm + sh.r) {
+        warnings.push('The plate hole pattern (7″ × 4.75″) does not fit this outline (it needs a body at least ' + ((PLATE_PATTERN.acrossMm / 2 + 3 + p.wallMm) * 2 / IN).toFixed(2) + '″ wide and ' +
+          ((PLATE_PATTERN.alongMm / 2 + tabR + TAB_FILLET_MM + p.wallMm + sh.r) * 2 / IN).toFixed(2) + '″ long); the top screw tabs are left out.');
+        plateTop = false; tabOn = false;
+      }
+    }
+    var tabOuterWall = Math.min(TAB_OUTER_WALL_MM, p.wallMm - 0.3);   // rim left outside every tab (a wall under 2.3 mm gets less)
+    var tabEMm = Math.max(0.3, Math.min(1.5, p.wallMm - tabOuterWall));   // how far the pad runs into the wall
+    var tabDepth = clamp(p.tabDepthMm, 6, 30), tabHole = tabDepth - 1;
+    // screw length: through the top (t) and into the tab by at least minBite; standard lengths, never shorter than the table's
+    var topLenIn = plateTop ? 0 : Math.max(tScrew.lengthIn, [0.375, 0.5, 0.625, 0.75, 1, 1.25].filter(function (l) { return l * IN >= t + tScrew.minBiteMm - 1e-6; })[0] || 1.5);
+    var topLenMm = null;
+    if (plateTop) {
+      // the shortest standard screw that bites minBite into the tab; the pilot runs holeExtra past its tip (or the insert's end)
+      if (tScrew.lengthsIn) { topLenIn = tScrew.lengthsIn.filter(function (l) { return l * IN >= t + tScrew.minBiteMm - 1e-6; })[0] || 1.5; topLenMm = topLenIn * IN; }
+      else { topLenMm = tScrew.lengthsMm.filter(function (l) { return l >= t + tScrew.minBiteMm - 1e-6; })[0] || 30; topLenIn = topLenMm / IN; }
+      var needHole = Math.ceil(Math.max(topLenMm - t, tScrew.insertLenMm || 0) + tScrew.holeExtraMm);
+      tabHole = Math.max(tabHole, needHole); tabDepth = tabHole + 1;
+    }
     if (tabOn && zShelf - tabDepth - tabC - tabR < p.floorMm + 2) {
       tabDepth = zShelf - tabC - tabR - p.floorMm - 2; tabHole = tabDepth - 1;
       if (tabHole < 6) { warnings.push('The body is too shallow for screw-on top tabs; glue the top instead.'); tabOn = false; }
     }
+    if (tabOn && topLenIn * IN - t > tabHole + 0.5) warnings.push('A ' + screwLabel + ' × ' + (topLenMm && !tScrew.lengthsIn ? topLenMm + ' mm' : topLenIn + '″') + ' top screw (' + (topLenIn * IN - t).toFixed(1) + ' mm into the tab after the ' + t.toFixed(1) +
+      ' mm top) is longer than the ' + tabHole.toFixed(1) + ' mm pilot hole; use deeper tabs, a thinner top or a shorter screw.');
+    if (t > 8) warnings.push('A ' + t.toFixed(1) + ' mm top leaves a recess ' + (t + al).toFixed(1) + ' mm deep above the shelf; check that the rim is still what you want.');
     var tabBottom = zShelf - tabDepth - Math.ceil((tabC + tabR - 0.2) / STEP) * STEP;
 
     // ---- ladder braces: straight across the back floor, parabolic
@@ -1077,22 +1462,133 @@
         var nB = Math.max(0, Math.min(8, Math.round(p.braceCount))), yb0 = 0.12 * L, yb1 = yS0 - 12 - br;
         for (var iB = 0; iB < nB; iB++) braceYs.push(yb0 + (iB + 0.5) * (yb1 - yb0) / nB);
       }
-      braceYs = braceYs.filter(function (y) { return y - br > p.wallMm + 5 && y + br < yS0 - 3; });
+      var yBraceMin = p.wallMm + 5;
+      if (tpOn) yBraceMin = Math.max(yBraceMin, p.wallMm + TAIL_INNER_MM + 5);
+      braceYs = braceYs.filter(function (y) { return y - br > yBraceMin && y + br < yS0 - 3; });
       braceYs.forEach(function (y) { bTiers.forEach(function (t) { SY.push(y - t.hw, y + t.hw); }); });
     }
     if (ribsOn) bTiers.forEach(function (t) { SY.push(yNB - t.hw, yNB + t.hw); });
+    // ---- jack holder, part 1: where it goes, and the flat pad that seats the flange
+    var jk = null, jackOff = null;
+    if (p.jackHolder) (function () {
+      var jd = Jack.design(p), sgn = (p.jackSide === 'bass' ? -1 : 1) * (p.leftHanded ? -1 : 1), reason = null;
+      var P1 = [pts];
+      function ext(y) {   // how far the outline reaches on the jack's side at height y (positive; null if no body there)
+        var iv = lineIntervals(P1, y);
+        if (!iv.length) return null;
+        var m = null;
+        iv.forEach(function (a) { var e = sgn > 0 ? a[1] : -a[0]; if (m === null || e > m) m = e; });
+        return m;
+      }
+      var yLo = jd.wPad + 3, yHi = Math.max(yLo + 1, 0.62 * L);
+      var yS = null, auto = !(p.jackYPct > 0);
+      if (!auto) yS = clamp(p.jackYPct, 3, 97) / 100 * L;
+      else {
+        var best = -1, ysamp = [];
+        for (var yy = yLo; yy <= yHi; yy += 0.5) { var e1 = ext(yy); if (e1 !== null) { ysamp.push([yy, e1]); if (e1 > best) best = e1; } }
+        var plat = ysamp.filter(function (q) { return q[1] >= best - 0.05; });
+        yS = plat.length ? (plat[0][0] + plat[plat.length - 1][0]) / 2 : 0.3 * L;
+        // a plateau with a gap in it (not seen) would put the centre in the gap: take the sample nearest the middle
+      }
+      yS = clamp(yS + (jackNudge || 0), jd.wBoss + 2, L - jd.wBoss - 2);
+      var eMax = -1, eMin = 1e9;
+      for (var y2 = yS - jd.wPad; y2 <= yS + jd.wPad + 1e-9; y2 += 0.25) {
+        var e2 = ext(y2);
+        if (e2 === null) { reason = 'the outline does not reach the flat there'; break; }
+        if (e2 > eMax) eMax = e2;
+        if (e2 < eMin) eMin = e2;
+      }
+      var sag = eMax - eMin;
+      if (!reason && sag > 8) reason = 'the side is too curved there for a flat the flange can sit on (' + sag.toFixed(1) + ' mm over ' + (2 * jd.wPad).toFixed(0) + ' mm); move the jack to a straighter part';
+      // the flange face must face along the side: the outline tangent at the flat within ~25 degrees of straight
+      var yHere = ext(yS - 2), yThere = ext(yS + 2);
+      if (!reason && yHere !== null && yThere !== null && Math.abs(Math.atan((yThere - yHere) / 4)) > 25 * Math.PI / 180)
+        reason = 'the side runs more than 25° off the length of the body there; the flange would not sit flat';
+      // height: the whole seat must sit above the floor and below the shelf lip
+      var lay = Jack.seatLayers(jd, jd.dBoss + 2, STEP);
+      var zTopLim = zShelf - lip - 0.8, zBotLim = p.floorMm + 1.5, zcWant = clamp(+p.jackHeightMm || 19.5, 1, 200), zc = zcWant;
+      var zcMax = zTopLim - lay.topV, zcMin = zBotLim - (-jd.rg);
+      if (!reason && zcMin > zcMax) reason = 'the body is too shallow for the jack seat (it needs ' + (zcMin - zcMax).toFixed(0) + ' mm more room between the floor and the shelf lip)';
+      var notes = [];
+      if (!reason && sag > 4) notes.push('The flat for the jack stands ' + sag.toFixed(1) + ' mm proud of the side (the side curves there); a straighter part of the side makes a smaller bump.');
+      if (!reason) {
+        if (zc > zcMax) { zc = zcMax; notes.push('The jack is lowered to ' + zc.toFixed(1) + ' mm (from ' + zcWant.toFixed(1) + '): the seat has to stay ' + (lip + 0.8).toFixed(1) + ' mm under the shelf.'); }
+        if (zc < zcMin) { zc = zcMin; notes.push('The jack is raised to ' + zc.toFixed(1) + ' mm (from ' + zcWant.toFixed(1) + '): the seat has to clear the floor.'); }
+      }
+      if (reason) { jackOff = reason; return; }
+      var xFl = sgn * eMax, dPadDepth = sag + 3;
+      jk = { d: jd, sg: sgn, y: yS, auto: auto, xFlat: xFl, sag: sag, zc: zc, zcWant: zcWant, layers: lay, notes: notes, padDepth: dPadDepth,
+        pad: rect(Math.min(xFl, xFl - sgn * dPadDepth), yS - jd.wPad, Math.max(xFl, xFl - sgn * dPadDepth), yS + jd.wPad) };
+    })();
+    if (jk) {
+      SX.push(jk.xFlat, jk.xFlat - jk.sg * jk.d.dBoss, jk.xFlat - jk.sg * jk.padDepth);
+      SY.push(jk.y - jk.d.wPad, jk.y + jk.d.wPad, jk.y - jk.d.wBoss, jk.y + jk.d.wBoss);
+    }
     var xF = xs + 4 + p.wallMm;             // furthest a gap fill reaches (only where the rim is within 4 mm)
     [ph, xs, xs - 0.5, xF].forEach(function (v) { SX.push(v, -v); });
+    if (tpOn) {
+      tpXs.forEach(function (x) { SX.push(x - tpHoleR, x, x + tpHoleR); });
+      SX.push(-TAIL_TAB_MM / 2, 0, TAIL_TAB_MM / 2,
+        -(TAIL_TAB_MM / 2 + TAIL_RAMP_MM), TAIL_TAB_MM / 2 + TAIL_RAMP_MM);
+    }
     SX = SX.map(function (v) { return Math.round(v * S); });
     SY = SY.map(function (v) { return Math.round(v * S); });
     function P(paths) { return presplit(paths, SX, SY); }
     var O0 = toPath(pts);
     if (ClipperLib.Clipper.Area(O0) < 0) O0.reverse();
+    if (jk) {
+      var O0u = union([O0].concat(jk.pad));
+      O0 = O0u.length === 1 ? O0u[0] : O0;   // a pad that splits the outline into pieces is a bug: fall through unchanged
+      if (O0u.length !== 1) { jackOff = 'the pad did not merge with the outline'; jk = null; }
+    }
     var O = P(union([O0]));
     var I = P(offset(O, -p.wallMm));
     if (!I.length) throw new Error('the outline is too small for the wall thickness');
     var nT = Math.max(1, Math.ceil(sw / STEP - 1e-9)), hT = sw / nT, cav = [];
     for (var k = 0; k < nT; k++) cav.push(P(offset(I, -(k + 1) * hT)));
+
+    // ---- tailpiece footprint: a 2.25 in section of the tail wall, plus a
+    // slim pad on the inside. The outside still follows the sidewall.
+    var tpInner = [], tpNotch = [], yHole1 = 0, tpStrapDepth = 0, yTailLim = 0;
+    if (tpOn) {
+      var tpHalf = TAIL_TAB_MM / 2, tpMaxW = tpHalf + TAIL_RAMP_MM;
+      var tailCap = inter(O, rect(-tpMaxW, -50, tpMaxW, L * 0.4));
+      var tbb = tailCap.length ? bbox(tailCap) : null;
+      if (!tbb || tbb[2] - tbb[0] < TAIL_TAB_MM - 0.5) {
+        warnings.push('The tailpiece is left out: the tail is too narrow for a 2.25 in tab.');
+        tpOn = false;
+      } else {
+        // y of the tail wall only (not the filled body up to L/4)
+        var yTip = 0;
+        pathsToMm(O).forEach(function (poly) {
+          poly.forEach(function (q) {
+            if (Math.abs(q[0]) <= tpMaxW + 0.5 && q[1] < L / 2 && q[1] > yTip) yTip = q[1];
+          });
+        });
+        yTailLim = yTip + TAIL_INNER_MM + 2;
+        var innerCore = offset(I, -TAIL_INNER_MM);
+        // overlap the wall by 0.2 mm so the pad and the rim share a face
+        // (a flush edge against I can leave a 1-micron gap that tidy()
+        // then snaps into a non-manifold seam, especially on a flat tail)
+        var innerRing = innerCore.length ? diff(offset(I, 0.2), innerCore) : [];
+        var clipPad = offset(rect(-tpHalf + 3, -40, tpHalf - 3, yTailLim), 3);
+        tpInner = innerRing.length ? P(inter(innerRing, clipPad)) : [];
+        if (!tpInner.length) {
+          warnings.push('The tailpiece is left out: the body is too tight at the tail for the inner pad.');
+          tpOn = false;
+        } else {
+          var ib = bbox(tpInner);
+          yHole1 = ib[3] + 2;
+          tpStrapDepth = Math.max(4, p.wallMm + TAIL_INNER_MM - 2);
+          tpNotch = P(offset(tpInner, TAIL_NOTCH_CLEAR_MM));
+          var mT = mutualSplit(O, tpInner); O = mT[0]; tpInner = mT[1];
+          mT = mutualSplit(I, tpInner); I = mT[0]; tpInner = mT[1];
+          for (var qT = 0; qT < cav.length; qT++) {
+            mT = mutualSplit(cav[qT], tpInner); cav[qT] = mT[0]; tpInner = mT[1];
+          }
+        }
+      }
+    }
 
     // pocket outline: straight sides, the inner end's two corners rounded
     // (open through the neck end, so its top runs past the outline)
@@ -1124,7 +1620,10 @@
       // (measured across the pocket at a quarter and half its length; a
       // rounded neck end closing in at the very end doesn't count)
       var Imm = pathsToMm(I), gap = Infinity;
-      [yP0 + pl * 0.25, yc].forEach(function (yy) {
+      // T-style pocket open on the cutaway side: that side's wall is only there from the inner end to the opening, so it is always filled
+      // solid out to the rim (the block's own wall would otherwise graze the rim's inside face where the wall thins out)
+      var openSide = sh.openFromY !== undefined && sg === (p.leftHanded ? -1 : 1), yOpen = openSide ? Math.min(sh.openFromY, L) : L;
+      (openSide ? [(yP0 + yOpen) / 2] : [yP0 + pl * 0.25, yc]).forEach(function (yy) {
         Imm.forEach(function (pp) {
           for (var i = 0; i < pp.length; i++) {
             var a = pp[i], b = pp[(i + 1) % pp.length];
@@ -1134,8 +1633,8 @@
           }
         });
       });
-      if (gap < 4) {
-        var fill = pieceAt(inter(rect(Math.min(sg * ph, sg * xF), yS0, Math.max(sg * ph, sg * xF), L + 10), O), sg * (ph + tw / 2), (yS0 + yP0) / 2 + pl / 2);
+      if (gap < 4 || openSide) {
+        var fill = pieceAt(inter(rect(Math.min(sg * ph, sg * xF), yS0, Math.max(sg * ph, sg * xF), L + 10), O), sg * (ph + tw / 2), openSide ? (yP0 + yOpen) / 2 : (yS0 + yP0) / 2 + pl / 2);
         blockFoot = union(blockFoot, fill);
         filled.push(sg > 0 ? 'right' : 'left');
         return;
@@ -1152,6 +1651,30 @@
     var ringEarly = [];
     if (p.accessPanel) ringEarly = offset([toPath(roundedRect(0, clamp(p.accessPos, 0.1, 0.9) * L, p.accessWidthMm, p.accessLengthMm, p.accessCornerMm, 10))],
       p.coverThicknessMm + p.accessRingMm);
+    // ---- jack holder, part 2: the boss, and whether it fits among the other parts
+    var jackFoot = [], jackFootArea = 0;
+    if (jk) {
+      var bRect = rect(Math.min(jk.xFlat, jk.xFlat - jk.sg * jk.d.dBoss), jk.y - jk.d.wBoss, Math.max(jk.xFlat, jk.xFlat - jk.sg * jk.d.dBoss), jk.y + jk.d.wBoss);
+      jk.boss = inter(bRect, O);
+      var areaOf = function (paths) { var a = 0; paths.forEach(function (pp) { a += ClipperLib.Clipper.Area(pp); }); return a / (S * S); };
+      var why = null;
+      if (areaOf(jk.boss) < 0.5 * jk.d.wBoss * 2 * jk.d.dBoss) why = 'the wall there is too curved for the boss to sit inside the outline';
+      else if (areaOf(inter(offset(jk.boss, 1.5), blockFoot)) > 0.05) why = 'it runs into the neck block; move it toward the tail';
+      else if (ringEarly.length && areaOf(inter(offset(jk.boss, 1.5), ringEarly)) > 0.05) why = 'it runs into the back access opening; move it';
+      if (why) {
+        var rr = buildOnce(Object.assign({}, input, { jackHolder: false }), tabNudge, blockJitter);
+        rr.warnings.unshift('The jack holder is left out: ' + why + '.');
+        rr.meta.jack = { on: false, reason: why };
+        return rr;
+      }
+      jackFoot = jk.boss;
+      jackFootArea = areaOf(jk.boss);
+    } else if (jackOff) {
+      var r0 = buildOnce(Object.assign({}, input, { jackHolder: false }), tabNudge, blockJitter);
+      r0.warnings.unshift('The jack holder is left out: ' + jackOff + '.');
+      r0.meta.jack = { on: false, reason: jackOff };
+      return r0;
+    }
     function inside(paths, x, y) {
       var pt = { X: Math.round(x * S), Y: Math.round(y * S) }, w = 0;
       paths.forEach(function (pp) { if (ClipperLib.Clipper.PointInPolygon(pt, pp) !== 0) w += ClipperLib.Clipper.Area(pp) > 0 ? 1 : -1; });
@@ -1188,7 +1711,7 @@
       ImmNB = pathsToMm(I);
       var spanNB = lineIntervals(ImmNB, yNB).filter(function (r) { return r[0] < 0 && r[1] > 0; })[0];
       if (spanNB) {
-        var KbN = ringEarly.length ? offset(ringEarly, 3) : [], freeN = pathsToMm(diff(I, KbN)), ivN = null;
+        var KbN = ringEarly.length || jackFoot.length ? offset(union(ringEarly, jackFoot), 3) : [], freeN = pathsToMm(diff(I, KbN)), ivN = null;
         for (var qN = 0; qN <= 8; qN++) { var liN = lineIntervals(freeN, yNB - br + bw * qN / 8); ivN = ivN === null ? liN : interIntervals(ivN, liN); }
         // (only the main span through the centreline: not a separate horn)
         var clearN = function (x) { if (!KbN.length) return true; for (var q2 = 0; q2 <= 8; q2++) if (inside(KbN, x, yNB - br + bw * q2 / 8)) return false; return true; };
@@ -1206,7 +1729,7 @@
     // ---- ladder braces: segments between the rim and any keep-out
     var braceSegs = [], braceShort = [], braceGone = [];
     if (bOn && braceYs.length) {
-      var Kb = offset(union(blockFoot, ties, ringEarly), 3);
+      var Kb = offset(union(blockFoot, ties, ringEarly, jackFoot, tpInner), 3);
       var freeMm = pathsToMm(diff(I, Kb));
       braceYs.forEach(function (yb) {
         var iv = null;
@@ -1295,9 +1818,12 @@
     if (tabOn) {
       var Imain = pathsToMm(I).filter(function (pp) { var a = 0; for (var i = 0; i < pp.length; i++) { var u = pp[i], v = pp[(i + 1) % pp.length]; a += u[0] * v[1] - v[0] * u[1]; } return a > 0; })
         .sort(function (m, n) { return n.length - m.length; })[0];
-      var keep = [].concat(blockFoot, ties, ringEarly);
+      var keep = [].concat(blockFoot, ties, ringEarly, jackFoot, tpInner);
       braceSegs.concat(neckSegs).forEach(function (g) { keep = keep.concat(rect(g.x0 - 25, g.y - br, g.x1 + 25, g.y + br)); });
       var Kt = offset(union(keep), 2);
+      // plate tabs: their holes are fixed, and they hang high above the braces (checked in 3D below), so only the
+      // neck block, the access ring and the jack boss keep them out in plan
+      var Kp = plateTop ? offset(union([].concat(blockFoot, ringEarly, jackFoot, tpInner)), 2) : null;
       // arc-length samples of the rim's inside face
       var cum = [0];
       for (var i = 1; i <= Imain.length; i++) { var u = Imain[i - 1], v = Imain[i % Imain.length]; cum.push(cum[i - 1] + Math.hypot(v[0] - u[0], v[1] - u[1])); }
@@ -1314,37 +1840,105 @@
       // n_k = tabC + tabR - k * STEP, so trimming it for the 45-degree
       // underside (level k keeps n <= n_k) reuses exactly the same points
       // at every level (no booleans, no rounding differences).
-      function tabShape(sv, k) {
+      var padE = {};   // per tab (arc position): how far its back runs into the wall at each tangent step, chosen in okAt
+      var BACK_N = 8;
+      function frame(sv) {
         var F = at(sv), A = at(sv - 4), B2 = at(sv + 4), tx = B2[0] - A[0], ty = B2[1] - A[1], tl = Math.hypot(tx, ty) || 1;
         tx /= tl; ty /= tl;
-        var nx = -ty, ny = tx, E = Math.min(1.5, p.wallMm / 2), R = tabR;
+        return { F: F, tx: tx, ty: ty, nx: -ty, ny: tx };
+      }
+      function tabShape(sv, k) {
+        var fr = frame(sv), F = fr.F, tx = fr.tx, ty = fr.ty;
+        // E: how far the pad's back runs into the rim wall (the same
+        // material; it only makes the join solid). It always leaves at least
+        // TAB_OUTER_WALL_MM of the rim outside it (or half a thin wall).
+        // FR: a concave fillet where the tab's sides meet the inside face, so
+        // there is no sharp inside corner there: a slicer parks its seam and
+        // over-packs perimeters in such a corner, which shows on the outside
+        // of a thin rim as a vertical ridge the height of the tab.
+        var nx = -ty, ny = tx, E = tabEMm, R = tabR, FR = TAB_FILLET_MM;
         var C = [F[0] + tabC * nx, F[1] + tabC * ny];
         var ns = [];
         for (var j = nTaperAll; j >= 0; j--) { var nv = tabC + R - j * STEP; if (nv > -E + 0.2) ns.push(nv); }
         ns = ns.filter(function (nv) { return nv <= tabC + R - k * STEP + 1e-9; });
-        function w(nv) { return nv <= tabC ? R : Math.sqrt(Math.max(0, R * R - (nv - tabC) * (nv - tabC))); }
+        function w(nv) {
+          if (nv <= 0) return R + FR;
+          if (nv < FR) return R + FR - Math.sqrt(Math.max(0, FR * FR - (FR - nv) * (FR - nv)));
+          return nv <= tabC ? R : Math.sqrt(Math.max(0, R * R - (nv - tabC) * (nv - tabC)));
+        }
         function pt(nv, tv) { return [F[0] + nv * nx + tv * tx, F[1] + nv * ny + tv * ty]; }
-        var q = [pt(-E, -R), pt(-E, R)];
+        // the pad's back follows the wall: a point every (R+FR)/4 mm along,
+        // each as deep as padE says (so it never leaves less than the rim)
+        var q = [], eb = padE[sv];
+        for (var bi = 0; bi <= BACK_N; bi++) q.push(pt(-(eb ? eb[bi] : E), (-1 + 2 * bi / BACK_N) * (R + FR)));
+        // the fillet, finer than the 0.4 mm trim steps (the lowest levels,
+        // trimmed to n < FR, keep only the part of it they reach)
+        var nsF = [];
+        for (var jf = 1; jf < 8; jf++) { var nf = FR * jf / 8; if (ns.indexOf(nf) < 0) nsF.push(nf); }
+        ns = ns.concat(nsF.filter(function (nf) { return nf > -E + 0.2 && nf <= tabC + R - k * STEP + 1e-9; })).sort(function (m, n2) { return m - n2; });
         ns.forEach(function (nv) { q.push(pt(nv, w(nv))); });
         for (var i = ns.length - 1; i >= 0; i--) if (w(ns[i]) > 1e-9) q.push(pt(ns[i], -w(ns[i])));
         var rp = toPath(q); if (ClipperLib.Clipper.Area(rp) < 0) rp.reverse();
         return { C: C, reg: [rp] };
       }
+      var rimIn = offset(O, -tabOuterWall + 0.02);
       function okAt(sv) {
-        var t0 = tabShape(sv, 0);
-        if (areaMm2(inter(t0.reg, Kt)) > 0.01) return null;
-        if (areaMm2(diff(t0.reg, offset(O, -0.3))) > 0.01) return null;
-        if (areaMm2(diff(circle(t0.C[0], t0.C[1], tabR + 0.3, 32), I)) > 0.01) return null;
-        // its lowest level must sit on the rim wall (a tight curve can leave it hanging)
-        if (areaMm2(diff(tabShape(sv, nTaperAll).reg, ringGrown)) > 0.005) return null;
+        // the pad's back runs into the wall up to tabEMm, but at every step
+        // along it only as far as keeps the minimum rim (the wall curves),
+        // and always far enough in to be solid with the wall under the tab
+        var fr = frame(sv), eb = [], t0 = null;
+        for (var bi = 0; bi <= BACK_N; bi++) {
+          var tv = (-1 + 2 * bi / BACK_N) * (tabR + TAB_FILLET_MM), e = null;
+          for (var eTry = tabEMm; eTry >= 0.1 - 1e-9; eTry -= 0.1) {
+            var bp = { X: Math.round((fr.F[0] - eTry * fr.nx + tv * fr.tx) * S), Y: Math.round((fr.F[1] - eTry * fr.ny + tv * fr.ty) * S) };
+            if (!rimIn.some(function (rp) { return ClipperLib.Clipper.PointInPolygon(bp, rp) !== 0; })) continue;
+            if (Math.abs(tv) <= tabR && I.some(function (rp) { return ClipperLib.Clipper.PointInPolygon(bp, rp) !== 0; })) break;   // would sit in the cavity
+            e = eTry; break;
+          }
+          if (e === null) return null;
+          eb.push(e);
+        }
+        padE[sv] = eb;
+        var tt = tabShape(sv, 0);
+        if (areaMm2(diff(tt.reg, rimIn)) <= 0.0002 && tt.reg[0].every(function (q) { return rimIn.some(function (rp) { return ClipperLib.Clipper.PointInPolygon(q, rp) !== 0; }); })) t0 = tt;
+        if (!t0) { delete padE[sv]; return null; }
+        if (areaMm2(inter(t0.reg, plateTop ? Kp : Kt)) > 0.01) return null;
+        // (a plate tab on a thick wall can have its hole closer to the wall than the boss radius: then only the hole itself must be in the cavity)
+        if (areaMm2(diff(circle(t0.C[0], t0.C[1], plateTop ? Math.min(tabR + 0.3, Math.max(tScrew.pilotMm / 2 + 1, tabC - 0.2)) : tabR + 0.3, 32), I)) > 0.01) return null;
+        // every level must sit on the rim wall or reach no further than one
+        // step past the level below it (a tight curve can leave a thin pad
+        // hanging over the cavity, which the 45-degree underside cannot carry)
+        for (var kc = nTaperAll; kc >= 0; kc--) {
+          var under = kc < nTaperAll ? union(ringGrown.concat(offset(tabShape(sv, kc + 1).reg, STEP))) : ringGrown;
+          var ar_ = areaMm2(diff(tabShape(sv, kc).reg, under)); if (ar_ > 0.005) return null;
+        }
         return t0;
       }
       var ringGrown = offset(diff(O, I), STEP - 0.05);
-      var nTab = Math.round(p.topScrewCount) > 0 ? Math.min(24, Math.round(p.topScrewCount)) : clamp(Math.round(per / 110), 6, 10);
+      if (plateTop) {
+        // exactly the four pattern positions: the arc position on the inside face straight out from each hole
+        var plateSv = plateXY.map(function (h) {
+          var best = null;
+          for (var j = 0; j < Imain.length; j++) {
+            var u = Imain[j], v = Imain[(j + 1) % Imain.length], dx = v[0] - u[0], dy = v[1] - u[1], l2 = dx * dx + dy * dy;
+            var f = l2 ? clamp(((h[0] - u[0]) * dx + (h[1] - u[1]) * dy) / l2, 0, 1) : 0, d = Math.hypot(u[0] + f * dx - h[0], u[1] + f * dy - h[1]);
+            if (!best || d < best.d) best = { d: d, sv: cum[j] + f * Math.sqrt(l2) };
+          }
+          return best.sv;
+        });
+        tabs = [];
+        plateSv.forEach(function (sv, i) {
+          if (okAt(sv)) tabs.push(sv);
+          else warnings.push('The plate screw tab at ' + (plateXY[i][0] > 0 ? 'x +' : 'x ') + plateXY[i][0].toFixed(1) + ', y ' + plateXY[i][1].toFixed(1) + ' mm is blocked (neck block, access ring or jack boss within 2 mm, or the rim too thin); it is left out.');
+        });
+        tabs.sort(function (m, n) { return m - n; });
+        plateSv = tabs.slice();
+      }
+      var nTab = plateTop ? 0 : Math.round(p.topScrewCount) > 0 ? Math.min(24, Math.round(p.topScrewCount)) : clamp(Math.round(per / 110), 6, 10);
       var stepS = 2, valid = [];
-      for (var sv = 0; sv < per; sv += stepS) valid.push(okAt(sv) ? sv : null);
+      if (!plateTop) for (var sv = tabNudge; sv < per; sv += stepS) valid.push(okAt(sv) ? sv : null);
       var best = null;
-      for (var off = 0; off < per / nTab; off += per / nTab / 24) {
+      if (!plateTop) for (var off = 0; off < per / nTab; off += per / nTab / 24) {
         var pick = [], cost = 0;
         for (var k2 = 0; k2 < nTab; k2++) {
           var target = off + k2 * per / nTab, got = null;
@@ -1360,7 +1954,7 @@
         }
         if (!best || pick.length > best.pick.length || (pick.length === best.pick.length && cost < best.cost)) best = { pick: pick, cost: cost };
       }
-      tabs = best ? best.pick.sort(function (m, n) { return m - n; }) : [];
+      if (!plateTop) tabs = best ? best.pick.sort(function (m, n) { return m - n; }) : [];
       if (tabs.length < nTab) warnings.push('Only ' + tabs.length + ' of ' + nTab + ' top screw tabs fit round the rim (the neck block, braces and access ring are in the way).');
       // one shape per level: full size, then reaching 0.4 mm less far in
       // from the rim each step down (45 degrees); tabs are spaced apart,
@@ -1371,7 +1965,14 @@
         tabSv.forEach(function (sv) { regs = regs.concat(tabShape(sv, kk).reg); });
         tabShapes.push(regs);
       }
-      tabs = tabSv.map(function (sv) { var c = tabShape(sv, 0).C; return { s: sv, x: c[0], y: c[1] }; });
+      tabs = tabSv.map(function (sv) {
+        var c = tabShape(sv, 0).C;
+        if (plateTop) {   // the pattern's exact hole centre (the pad is built round it to within the outline's 1 micron grid)
+          var h = plateXY.reduce(function (a, q) { return Math.hypot(q[0] - c[0], q[1] - c[1]) < Math.hypot(a[0] - c[0], a[1] - c[1]) ? q : a; });
+          c = h;
+        }
+        return { s: sv, x: c[0], y: c[1] };
+      });
       // the tabs cross the rim's inside face and the shelf steps: split
       // all levels in one go, so the shared edges get the same points
       var allT = [].concat.apply([], tabShapes), m2 = mutualSplit(I, allT);
@@ -1386,7 +1987,7 @@
     var holeR = [], wellR = [];
     holes.forEach(function (h) {
       holeR = holeR.concat(circle(h[0], h[1], hr, 24));
-      if (wells) wellR = wellR.concat(circle(h[0], h[1], p.wellDiameterMm / 2, 48));
+      if (wells) wellR = wellR.concat(circle(h[0], h[1], wellDia / 2, 48));
     });
     function splitWith(cir) {
       if (!cir.length) return cir;
@@ -1409,13 +2010,94 @@
     var solids = [], voids = [];
     function S_(z0, z1, reg) { if (z1 - z0 > 1e-6 && reg.length) solids.push({ z0: z0, z1: z1, reg: reg }); }
     function V_(z0, z1, reg) { if (z1 - z0 > 1e-6 && reg.length) voids.push({ z0: z0, z1: z1, reg: reg }); }
+    var tpVoids = [], tpSlices = [];
+    if (tpOn && tpInner.length) {
+      function tpHwAt(z) {
+        var u = Math.max(0, Math.min(1, (z - D) / Math.max(1e-6, zTail - D)));
+        return TAIL_TAB_MM / 2 + TAIL_RAMP_MM * 0.5 * (1 + Math.cos(Math.PI * u));
+      }
+      function cylBands(xs, zc, r, y0, y1) {
+        var z = zc - r;
+        while (z < zc + r - 1e-9) {
+          var nxt = Math.min(zc + r, z + STEP), hw = 0;
+          [z, (z + nxt) / 2, nxt].forEach(function (zz) {
+            var d = zz - zc;
+            if (Math.abs(d) <= r) hw = Math.max(hw, Math.sqrt(r * r - d * d));
+          });
+          if (hw > 0.05) {
+            var regs = [];
+            xs.forEach(function (x) { regs = regs.concat(rect(x - hw, y0, x + hw, y1)); });
+            tpVoids.push({ z0: z, z1: nxt, reg: regs, n: regs.length });
+          }
+          z = nxt;
+        }
+      }
+      cylBands(tpXs, zHole, tpHoleR, -2, yHole1);
+      cylBands([0], zStrap, tpPilotR, -2, tpStrapDepth);
+      var clipSpecs = [], zTab = D;
+      while (zTab < zTail - 1e-9) {
+        var nxtT = Math.min(zTail, zTab + STEP), hwT = tpHwAt(zTab);
+        clipSpecs.push({ z0: zTab, z1: nxtT, hw: hwT });
+        zTab = nxtT;
+      }
+      var allV = [], extraX = [];
+      tpVoids.forEach(function (b) {
+        allV = allV.concat(b.reg);
+        b.reg.forEach(function (pp) { pp.forEach(function (q) { extraX.push(q.X); }); });
+      });
+      extraX = extraX.filter(function (x, i, a) { return a.indexOf(x) === i; });
+      var extraY = SY.concat([Math.round(yTailLim * S)]);
+      O = presplit(O, extraX, extraY);
+      I = presplit(I, extraX, extraY);
+      tpInner = presplit(tpInner, extraX, extraY);
+      var clipAll = [];
+      clipSpecs.forEach(function (c) { clipAll = clipAll.concat(rect(-c.hw, -50, c.hw, yTailLim)); });
+      function splitWith(base, other) {
+        if (!base.length || !other.length) return [base, other];
+        return mutualSplit(base, other);
+      }
+      var mC = splitWith(O, clipAll); O = mC[0]; clipAll = mC[1];
+      mC = splitWith(I, clipAll); I = mC[0]; clipAll = mC[1];
+      mC = splitWith(tpInner, clipAll); tpInner = mC[0];
+      for (var qC = 0; qC < cav.length; qC++) {
+        mC = splitWith(cav[qC], clipAll); cav[qC] = mC[0]; clipAll = mC[1];
+      }
+      function splitSet(base) {
+        if (!base.length || !allV.length) return base;
+        var m = mutualSplit(base, allV);
+        allV = m[1];
+        return m[0];
+      }
+      O = splitSet(O);
+      I = splitSet(I);
+      tpInner = splitSet(tpInner);
+      for (var qS = 0; qS < cav.length; qS++) {
+        cav[qS] = presplit(cav[qS], extraX, extraY);
+        var mS = mutualSplit(cav[qS], tpInner);
+        cav[qS] = mS[0];
+        tpInner = mS[1];
+      }
+      var atV = 0;
+      tpVoids.forEach(function (b) { b.reg = allV.slice(atV, atV + b.n); atV += b.n; });
+      clipSpecs.forEach(function (c) {
+        var clip = rect(-c.hw, -50, c.hw, yTailLim);
+        var outer = inter(O, clip);
+        var innerCut = (tpInner.length) ? diff(I, tpInner) : I;
+        tpSlices.push({ z0: c.z0, z1: c.z1, reg: diff(outer, innerCut) });
+      });
+    }
     var ring = diff(O, I);
+    // thicken the tail wall by filling the inner pad into the cavity (one region, no seam at I)
+    function wallAndPad(innerCut) {
+      return (tpOn && tpInner.length) ? diff(O, diff(innerCut, tpInner)) : diff(O, innerCut);
+    }
     S_(0, p.floorMm, O);                                   // back floor
-    S_(p.floorMm, zTaper0, ring);                          // plain wall
-    for (k = 0; k < nT; k++) S_(zTaper0 + k * hT, zTaper0 + (k + 1) * hT, diff(O, cav[k])); // 45-degree taper
-    S_(zShelf - lip, zShelf, diff(O, cav[nT - 1]));        // shelf's straight edge, glue surface on top
-    S_(zShelf, D, ring);                                   // wall round the top panel
+    S_(p.floorMm, zTaper0, wallAndPad(I));                 // plain wall (plus the tailpiece's inner pad)
+    for (k = 0; k < nT; k++) S_(zTaper0 + k * hT, zTaper0 + (k + 1) * hT, wallAndPad(cav[k])); // 45-degree taper
+    S_(zShelf - lip, zShelf, wallAndPad(cav[nT - 1]));     // shelf's straight edge, glue surface on top
+    S_(zShelf, D, wallAndPad(I));                          // wall round the top panel
     S_(0, zShelf, blockFoot);                              // neck block shell
+    tpSlices.forEach(function (s) { S_(s.z0, s.z1, s.reg); }); // raised wall tab + inner pad, ramped at the sides
     var allSegs = braceSegs.concat(neckSegs);
     var nBL = profOn ? Math.round(bH / bs) : 0;
     for (k = 0; k < nBL && allSegs.length; k++) S_(p.floorMm + k * bs, p.floorMm + (k + 1) * bs, braceAt((k + 0.5) * bs, allSegs));
@@ -1426,9 +2108,54 @@
       tabs.forEach(function (tb) { pil = pil.concat(circle(tb.x, tb.y, tScrew.pilotMm / 2, 20)); });
       V_(zShelf - tabHole, D + 1, pil);
     }
+    // plate tabs against the neck pocket, the neck block and the braces / neck ribs below them
+    var plateInfo = null;
+    if (plateTop && tabOn && tabs.length) {
+      var bbOf = function (pp) { var b = [Infinity, Infinity, -Infinity, -Infinity]; pp.forEach(function (q) { q.forEach(function (v) { b[0] = Math.min(b[0], v[0]); b[1] = Math.min(b[1], v[1]); b[2] = Math.max(b[2], v[0]); b[3] = Math.max(b[3], v[1]); }); }); return b; };
+      var boxGap = function (a, b) { var gx = Math.max(0, b[0] - a[2], a[0] - b[2]), gy = Math.max(0, b[1] - a[3], a[1] - b[3]); return Math.hypot(gx, gy); };
+      var pads = pathsToMm(tabShapes[0]), padBoxes = pads.map(function (pp) { return bbOf([pp]); });
+      var blockBox = bbOf(pathsToMm(blockFoot)), pocketBox = [-ph, yP0, ph, L];
+      var braceTop = p.floorMm + (profOn ? bH : 0), under = [];
+      braceSegs.concat(neckSegs).forEach(function (g) {
+        padBoxes.forEach(function (b) { if (g.y + br > b[1] && g.y - br < b[3] && g.x1 > b[0] && g.x0 < b[2]) under.push(g.y); });
+      });
+      plateInfo = { pattern: PLATE_PATTERN, label: PLATE_PATTERN.label, screw: p.plateScrew, holes: tabs.map(function (tb) { return { x: tb.x, y: tb.y }; }),
+        blockClearMm: Math.min.apply(null, padBoxes.map(function (b) { return boxGap(b, blockBox); })),
+        pocketClearMm: Math.min.apply(null, padBoxes.map(function (b) { return boxGap(b, pocketBox); })),
+        holeToPocketMm: Math.min.apply(null, tabs.map(function (tb) { return Math.max(0, Math.abs(tb.x) - ph); })),
+        bracesUnder: under, braceGapMm: under.length ? tabBottom - braceTop : null, tabBottomZ: tabBottom, braceTopZ: braceTop };
+      if (under.length && plateInfo.braceGapMm < 1) warnings.push('A plate screw tab comes within ' + plateInfo.braceGapMm.toFixed(1) + ' mm of the brace under it; lower the braces or move them (brace positions).');
+    }
+    if (jk) jk.notes.forEach(function (n) { warnings.push(n); });
+    // ---- jack holder, part 3: the boss and the seat
+    if (jk) {
+      S_(0, zShelf - lip, jk.boss);
+      var lvl = {};
+      solids.concat(voids).forEach(function (e) { lvl[Math.round(e.z0 * S)] = 1; lvl[Math.round(e.z1 * S)] = 1; });
+      var lvA = Object.keys(lvl).map(Number).sort(function (a, b) { return a - b; });
+      var snapZ = function (z) {
+        var zi = Math.round(z * S), best = zi, bd = 0.06 * S;
+        for (var q = 0; q < lvA.length; q++) { var dd = Math.abs(lvA[q] - zi); if (dd < bd) { bd = dd; best = lvA[q]; } }
+        return best / S;
+      };
+      var prevTop = null;
+      jk.layers.layers.forEach(function (Ly) {
+        var z0 = prevTop !== null ? prevTop : snapZ(jk.zc + Ly.v0), z1 = snapZ(jk.zc + Ly.v1);
+        prevTop = z1;
+        var rs = Ly.rects.map(function (r) {
+          var x0 = jk.xFlat - jk.sg * r.d1, x1 = jk.xFlat - jk.sg * r.d0, y0 = jk.y + jk.sg * r.u0, y1 = jk.y + jk.sg * r.u1;
+          return rect(Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1));
+        });
+        V_(z0, z1, union.apply(null, rs));
+      });
+    }
     V_(zF, D + 1, pocket);
     V_(-1, zF, holeR);
     if (wells) V_(-1, zWell, wellR);
+    // tailpiece: plain round holes along the body (Y), and the strap-button pilot
+    if (tpOn && tpVoids.length) {
+      tpVoids.forEach(function (b) { V_(b.z0, b.z1, b.reg); });
+    }
 
     // ---- optional back access opening with a 45-degree tapered recess
     var acc = null, cover = null, coverSt = null;
@@ -1507,7 +2234,9 @@
     var body = meshSlabs(st.levels, regions);
 
     // ---- top panel (ply): the rim's inside face less the fit, with the pocket notch
+    var Iopen = (tpOn && tpNotch.length) ? diff(I, tpNotch) : I;
     var topReg = diff(offset(I, -p.topFitMm), pocket);
+    if (tpOn && tpNotch.length) topReg = diff(topReg, tpNotch);
     // plastic volumes from the slab stack (the neck block: everything
     // inside the rim's inner face, above the back floor, in its footprint)
     var blockZone = inter(union(blockFoot, ties), I), volTot = 0, volBlock = 0;
@@ -1520,15 +2249,19 @@
     var glueW = sw - p.topFitMm;
 
     // ---- neck screws
-    var stackMm = wells ? { washerMm: 1.5, blockMm: p.wellFloorMm, biteMm: p.screwBiteMm }
+    var stackMm = wells ? { washerMm: 0, wellDepthMm: wellDepth, blockMm: zF - zWell, biteMm: p.screwBiteMm }
       : { plateMm: p.plateThicknessMm, blockMm: zF, biteMm: p.screwBiteMm };
     var screwMm = (stackMm.washerMm || 0) + (stackMm.plateMm || 0) + stackMm.blockMm + stackMm.biteMm;
     var screwIn = screwLengthIn(screwMm);
 
     var meta = {
-      style: p.style, shape: sh.kind, lengthMm: size[1], widthMm: size[0], depthMm: D, L: L,
-      naturalLengthMm: natural[1], naturalWidthMm: natural[0], outlineScale: scale, scaled: scale < 1 - 1e-9,
-      bedMm: p.bedMm, bedMarginMm: p.bedMarginMm, bedLimitMm: bedLimit, fitsBed: fitsBed,
+      style: p.style, shape: sh.kind, leftHanded: !!p.leftHanded, lengthMm: size[1], widthMm: size[0], depthMm: D, L: L,
+      // sized from the opening (license plate): the rim's inside face, i.e. the plate plus the clearance all round
+      opening: fromOpening ? { lengthMm: sh.L - 2 * p.wallMm, widthMm: 2 * (sh.hw - p.wallMm), cornerMm: sh.r - p.wallMm, clearanceMm: fromOpening.clearanceMm,
+        plateMm: [p.lengthIn * IN * scale, p.widthIn * IN * scale], plateCornerMm: p.cornerRadiusIn * IN * scale } : null,
+      naturalLengthMm: natural[1], naturalWidthMm: natural[0], outlineScale: scale, scaled: Math.abs(scale - 1) > 1e-9,
+      bedMm: bedA, bedWidthMm: bedB, bedMarginMm: p.bedMarginMm, bedLimitMm: bedLimit, bedLimitWidthMm: bedLimitB, fitsBed: fitsBed,
+      bedOrientation: { lengthAlongMm: bedA, widthAlongMm: bedB, printerAxis: p.bedWidthMm > p.bedMm ? 'Y' : 'X', note: 'print with the body\'s length along the bed\'s ' + bedA.toFixed(0) + ' mm side (the longer one)' + (p.bedWidthMm > p.bedMm ? ' (the printer\'s front-to-back Y axis)' : '') },
       wallMm: p.wallMm, floorMm: p.floorMm,
       shelf: { zTop: zShelf, dropMm: t + al, allowanceMm: al, widthMm: sw, glueWidthMm: glueW, lipMm: lip,
         taperBottomZ: zTaper0, taperHeightMm: sw, taperDeg: 45, steps: nT, stepMm: hT, thicknessAtWallMm: lip + sw },
@@ -1536,8 +2269,10 @@
         topSurfaceZ: topSurf, belowRimMm: al, fitMm: p.topFitMm, areaMm2: areaMm2(topReg),
         // for the soundboard: the opening it presses into (the rim's inside
         // face), the glue land on the shelf, and the neck block's top
-        opening: pathsToMm(union(I)), blockFootprint: pathsToMm(union(blockFoot)) },
-      pocket: { lengthMm: pl, widthMm: 2 * ph, depthMm: pocketDepth, floorZ: zF, y0: yP0, y1: L, cornerRadiusMm: pr, outline: pathsToMm(pocket) },
+        opening: pathsToMm(union(Iopen)), blockFootprint: pathsToMm(union(blockFoot, tpInner)) },
+      pocket: { lengthMm: pl, widthMm: 2 * ph, nominalWidthMm: 2 * (ph - p.pocketFitMm), fitMm: p.pocketFitMm, depthMm: pocketDepth, floorZ: zF, y0: yP0, y1: L, cornerRadiusMm: pr, corners: pr > 0 ? 'round' : 'square', outline: pathsToMm(pocket),
+        // T-style: the pocket is open on the cutaway side from this point along to the neck end (like a bolt-on electric's), closed before it
+        open: sh.openFromY !== undefined ? { side: p.leftHanded ? 'bass' : 'treble', fromYMm: sh.openFromY, lengthMm: L - sh.openFromY, closedLengthMm: sh.openFromY - yP0 } : null },
       neckBlock: { x0: -xs, x1: xs, y0: yS0, y1: L, heightMm: zShelf, footprintMm: [2 * xs, L - yS0], plasticUnderPocketMm: zF,
         solid: true, wallAroundPocketMm: tw,
         ribs: !!neckInfo, neckBrace: neckInfo, filledSides: filled,
@@ -1548,16 +2283,44 @@
       braces: bOn && braceSegs.length ? { count: braceYs.length, positionsMm: braceYs, positionsPct: braceYs.map(function (y) { return 100 * y / L; }),
         widthMm: bw, heightMm: bH, endHeightMm: bEnd, crownRadiusMm: br, stepMm: bs, profile: 'parabolic, rounded crown',
         segments: braceSegs.map(function (g) { return { y: g.y, x0: g.x0, x1: g.x1, ends: [g.rim0 ? 'rim' : 'stops short', g.rim1 ? 'rim' : 'stops short'] }; }) } : null,
-      screwTop: tabOn && tabs.length ? { count: tabs.length, screws: tabs.map(function (tb) { return { x: tb.x, y: tb.y }; }), size: p.topScrewSize, head: p.topScrewHead,
-        pilotMm: tScrew.pilotMm, clearanceMm: tScrew.clearanceMm, headMm: p.topScrewHead === 'flat' ? tScrew.flatHeadMm : tScrew.panHeadMm,
-        lengthIn: tScrew.lengthIn, bossMm: 2 * tabR, holeCentreInMm: tabC, holeDepthMm: tabHole, tabDepthMm: tabDepth, tabBottomZ: tabBottom,
-        sizes: TOP_SCREWS } : null,
-      neckScrews: { holes: holes.map(function (h) { return { x: h[0], y: h[1] }; }), holeMm: p.neckScrewHoleMm, wells: wells,
-        wellTopZ: wells ? zWell : null, wellDiameterMm: p.wellDiameterMm, stack: stackMm, lengthMm: screwMm, lengthIn: screwIn,
-        note: wells ? 'Washers or ferrules sit at the top of each well, ' + p.wellFloorMm + ' mm of block under the pocket floor.'
+      screwTop: tabOn && tabs.length ? { count: tabs.length, screws: tabs.map(function (tb) { return { x: tb.x, y: tb.y }; }), size: plateTop ? screwLabel : p.topScrewSize, head: plateTop ? (p.plateScrew === 'insert' ? 'button' : 'hex washer') : p.topScrewHead,
+        plate: plateInfo, lengthMm: topLenMm, insertLenMm: plateTop ? tScrew.insertLenMm || null : null,
+        pilotMm: tScrew.pilotMm, clearanceMm: tScrew.clearanceMm, headMm: plateTop ? tScrew.panHeadMm : p.topScrewHead === 'flat' ? tScrew.flatHeadMm : tScrew.panHeadMm,
+        lengthIn: topLenIn, biteMm: topLenIn * IN - t, minBiteMm: tScrew.minBiteMm, panelMm: t, bossMm: 2 * tabR, holeCentreInMm: tabC, holeDepthMm: tabHole, tabDepthMm: tabDepth, tabBottomZ: tabBottom,
+        padsMm: tabShapes.length ? pathsToMm(tabShapes[0]) : [], outerMm: pathsToMm(O), minRimMm: tabOuterWall,
+        sizes: plateTop ? PLATE_SCREWS : TOP_SCREWS } : null,
+      neckScrews: { holes: holes.map(function (h) { return { x: h[0], y: h[1] }; }), holeMm: neckHoleMm, size: neckSizeLabel, selectedSize: nsz, shankMm: nsd.shankMm, standardHoleMm: nsd.holeMm, wells: wells,
+        wellTopZ: wells ? zWell : null, wellDiameterMm: wellDia, wellDepthMm: wells ? wellDepth : null, headMm: nsd.headMm, headHeightMm: nsd.headHeightMm, stack: stackMm, lengthMm: screwMm, lengthIn: screwIn,
+        note: wells ? 'The screw head sits in a ' + wellDepth + ' mm well (head height ' + nsd.headHeightMm + ' mm + 1 mm). The screws pass ' + (zF - zWell).toFixed(1) + ' mm of block under the pocket floor.'
           : 'The plate goes on the back face; the screws pass the ' + p.floorMm + ' mm floor and the solid block (' + zF.toFixed(1) + ' mm in all).' },
+      tailpiece: tpOn && tpInner.length ? {
+        on: true, strings: tpN, nutWidthMm: NUT_WIDTH_MM,
+        holeMm: TAIL_HOLE_MM, holeGapMm: tpGap, holeCoverMm: zTail - (zHole + tpHoleR),
+        holeZ: zHole, holeBottomZ: zHole - tpHoleR, holeTopZ: zHole + tpHoleR,
+        heightAboveSoundboardMm: zTail - topSurf, heightAboveLipMm: zTail - D, zTop: zTail, topSurfaceZ: topSurf, rimZ: D,
+        tabWidthMm: TAIL_TAB_MM, rampMm: TAIL_RAMP_MM, widthAtLipMm: TAIL_TAB_MM + 2 * TAIL_RAMP_MM,
+        wallMm: p.wallMm, innerMm: TAIL_INNER_MM, depthMm: p.wallMm + TAIL_INNER_MM,
+        notchClearMm: TAIL_NOTCH_CLEAR_MM, notch: pathsToMm(tpNotch),
+        holes: tpXs.map(function (x) { return { x: x, y0: 0, y1: yHole1, z: zHole, diaMm: TAIL_HOLE_MM }; }),
+        spacingMm: tpN === 3 ? 12.7 : (tpXs[1] - tpXs[0]),
+        strap: { x: 0, z: zStrap, pilotMm: TAIL_STRAP_PILOT_MM, depthMm: tpStrapDepth,
+          note: 'Pilot in the tail wall, on the centreline, below the soundboard. No boss on the outside; the ' + TAIL_INNER_MM + ' mm inner pad gives it meat.' },
+        note: 'A ' + TAIL_TAB_MM.toFixed(2) + ' mm (2.25 in) section of the tail wall rises ' + TAIL_RISE_MM.toFixed(2) +
+          ' mm (1/4 in) above the soundboard lip, with a ' + TAIL_RAMP_MM + ' mm cosine blend into the rim on each side (total ' +
+          (TAIL_TAB_MM + 2 * TAIL_RAMP_MM).toFixed(2) + ' mm at the lip). The outside follows the sidewall; a ' + TAIL_INNER_MM +
+          ' mm inner pad (soundboard notched with ' + TAIL_NOTCH_CLEAR_MM + ' mm clearance) takes the string holes and a hidden strap-button pilot. Plain round ' +
+          TAIL_HOLE_MM + ' mm holes sit ' + tpGap + ' mm above the soundboard, on the 1.5 in nut spacing. The top of each hole is a short bridge when printed floor-down.'
+      } : { on: false },
+      jack: jk ? (function () {
+        var jd = jk.d, zTop = jk.zc + jk.layers.topV;
+        return { on: true, side: p.jackSide, towardX: jk.sg, yMm: jk.y, yPct: 100 * jk.y / L, autoPosition: jk.auto, flatX: jk.xFlat, flatWidthMm: 2 * jd.wPad, flatSagMm: jk.sag,
+          padDepthMm: jk.padDepth, holeCentreZ: jk.zc, requestedHeightMm: jk.zcWant, seatBottomZ: jk.zc - jd.rg, seatTopZ: zTop,
+          boss: { widthMm: 2 * jd.wBoss, depthMm: jd.dBoss, topZ: zShelf - lip, footprint: pathsToMm(jk.boss), footprintAreaMm2: jackFootArea },
+          numbers: Jack.numbers(jd, p.wallMm), design: jd, nutSeat: p.jackNutSeat,
+          note: 'The boss is a solid block from the floor to ' + lip.toFixed(1) + ' mm under the shelf, tied into the shelf taper; the jack seat is cut through it and the wall.' };
+      })() : (jackOff ? { on: false, reason: jackOff } : { on: false }),
       access: acc,
-      overhang: { stairStepMm: Math.max(hT, acc ? acc.stepMm : 0), bridges: wells ? 'flat round roofs of the ' + p.wellDiameterMm + ' mm screw wells' : 'none' },
+      overhang: { stairStepMm: Math.max(hT, acc ? acc.stepMm : 0), bridges: wells ? 'flat round roofs of the ' + wellDia + ' mm screw wells' : 'none' },
       outlineBox: obb,
       triangles: { body: body.length / 9, cover: cover ? cover.length / 9 : 0 }
     };
@@ -1671,12 +2434,15 @@
   }
 
 
-  var api = {
-    IN: IN, DEFAULTS: DEFAULTS, TOP_SCREWS: TOP_SCREWS, STYLES: STYLES, STYLE_KEYS: STYLE_KEYS, STYLE_FIELDS: STYLE_FIELDS,
-    BLOCK_WALL_MM: BLOCK_WALL_MM, STEP_MM: STEP, WALL_MIN_MM: WALL_MIN, FLOOR_MIN_MM: FLOOR_MIN_MM, OUTLINE_KEYS: OUTLINE_KEYS,
+  var api = { buildOnce: buildOnce,
+    IN: IN, DEFAULTS: DEFAULTS, TOP_SCREWS: TOP_SCREWS, PLATE_SCREWS: PLATE_SCREWS, PLATE_PATTERN: PLATE_PATTERN, PLATE_BOSS_MM: PLATE_BOSS_MM, NECK_SCREWS: NECK_SCREWS, WELL_CLEAR_MM: WELL_CLEAR_MM, STYLES: STYLES, STYLE_KEYS: STYLE_KEYS, STYLE_FIELDS: STYLE_FIELDS,
+    BLOCK_WALL_MM: BLOCK_WALL_MM, TAB_FILLET_MM: TAB_FILLET_MM, TAB_OUTER_WALL_MM: TAB_OUTER_WALL_MM, STEP_MM: STEP, WALL_MIN_MM: WALL_MIN, FLOOR_MIN_MM: FLOOR_MIN_MM, OUTLINE_KEYS: OUTLINE_KEYS,
+    NUT_WIDTH_MM: NUT_WIDTH_MM, TAIL_HOLE_MM: TAIL_HOLE_MM, TAIL_HOLE_GAP_MM: TAIL_HOLE_GAP_MM,
+    TAIL_TAB_MM: TAIL_TAB_MM, TAIL_RAMP_MM: TAIL_RAMP_MM, TAIL_RISE_MM: TAIL_RISE_MM, TAIL_INNER_MM: TAIL_INNER_MM, TAIL_NOTCH_CLEAR_MM: TAIL_NOTCH_CLEAR_MM, TAIL_STRAP_PILOT_MM: TAIL_STRAP_PILOT_MM,
+    stringXs: stringXs,
     styleParams: styleParams, matchStyle: matchStyle, withDefaults: withDefaults,
     shapeOf: shapeOf, halfWidth: halfWidth, outlinePoints: outlinePoints, tstyleProportions: tstyleProportions, flipZ: flipZ,
-    build: build, solidAt: solidAt, panelMesh: panelMesh, panelSVG: panelSVG, panelDXF: panelDXF,
+    build: build, buildJackCup: buildJackCup, solidAt: solidAt, panelMesh: panelMesh, panelSVG: panelSVG, panelDXF: panelDXF,
     _meshSlabs: meshSlabs, _toPath: toPath
   };
   if (isNode) module.exports = api;
